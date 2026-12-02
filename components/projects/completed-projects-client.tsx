@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from "react";
 
+import { RotateCcw } from "lucide-react";
+
 import { ProjectDetailSheet } from "@/components/projects/project-detail-sheet";
+import { RestoreProjectDialog } from "@/components/projects/restore-project-dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -25,14 +29,18 @@ export function CompletedProjectsClient({
   users,
   customers,
   consultants,
+  canRestore = false,
 }: {
   projects: ProjectWithRelations[];
   users: User[];
   customers: Customer[];
   consultants: Consultant[];
+  /** Admins only — restoring puts a finished project back on the board. */
+  canRestore?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [restoreId, setRestoreId] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,6 +61,8 @@ export function CompletedProjectsClient({
   }, [projects, query]);
 
   const selected = projects.find((p) => p.id === projectId) ?? null;
+  const restoring = projects.find((p) => p.id === restoreId) ?? null;
+  const columns = canRestore ? 5 : 4;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -86,13 +96,18 @@ export function CompletedProjectsClient({
               <TableHead className="label-caps h-9 text-ink-soft">
                 Completed
               </TableHead>
+              {canRestore && (
+                <TableHead className="h-9">
+                  <span className="sr-only">Restore</span>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow className="border-rule">
                 <TableCell
-                  colSpan={4}
+                  colSpan={columns}
                   className="py-8 text-[13px] text-ink-soft"
                 >
                   No completed projects yet. Mark a Permitting project complete
@@ -120,6 +135,19 @@ export function CompletedProjectsClient({
                   <TableCell className="font-mono text-[12px] text-ink-mid">
                     {formatFullDate(p.archived_at ?? p.updated_at)}
                   </TableCell>
+                  {canRestore && (
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-auto rounded-none border-rule-strong px-2.5 py-1 text-[12px] font-normal text-ink"
+                        onClick={() => setRestoreId(p.id)}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-ink-mid" />
+                        Restore
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}
@@ -135,6 +163,17 @@ export function CompletedProjectsClient({
         open={Boolean(selected)}
         onClose={() => setProjectId(null)}
       />
+
+      {restoring && (
+        <RestoreProjectDialog
+          // Keyed so each project opens with its own schedule prefilled.
+          key={restoring.id}
+          project={restoring}
+          users={users}
+          open
+          onOpenChange={(v) => !v && setRestoreId(null)}
+        />
+      )}
     </div>
   );
 }

@@ -23,6 +23,8 @@ export function formatActivity(
       const to = label(event.payload.to);
       return `${actor} moved this from ${from} to ${to} · ${when}`;
     }
+    case "project.restored":
+      return `${actor} restored this from Completed · ${when}`;
     case "phase.assignee_changed": {
       const toId = event.payload.to_user_id as string | null;
       const toName = toId ? (usersById.get(toId)?.name ?? "someone") : "no one";

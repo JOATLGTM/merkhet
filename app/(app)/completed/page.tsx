@@ -2,26 +2,31 @@ import { Suspense } from "react";
 
 import Loader from "@/components/kokonutui/loader";
 import { CompletedProjectsClient } from "@/components/projects/completed-projects-client";
+import { getSessionUser } from "@/lib/auth/session";
 import {
   listCompletedProjects,
   listConsultants,
   listCustomers,
   listUsers,
 } from "@/lib/db/repo";
+import { isAdmin } from "@/lib/types";
 
 async function CompletedLoaded() {
-  const [projects, users, customers, consultants] = await Promise.all([
-    listCompletedProjects(),
-    listUsers(),
-    listCustomers(),
-    listConsultants(),
-  ]);
+  const [projects, users, customers, consultants, sessionUser] =
+    await Promise.all([
+      listCompletedProjects(),
+      listUsers(),
+      listCustomers(),
+      listConsultants(),
+      getSessionUser(),
+    ]);
   return (
     <CompletedProjectsClient
       projects={projects}
       users={users}
       customers={customers}
       consultants={consultants}
+      canRestore={isAdmin(sessionUser)}
     />
   );
 }
