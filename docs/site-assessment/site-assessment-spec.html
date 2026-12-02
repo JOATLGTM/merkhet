@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Site Assessment — Developer Spec</title>
+<style>
+  @page { size: Letter; margin: 0.75in 0.75in 0.8in; }
+  :root { --ink:#1c1b19; --muted:#6b6862; --rule:#d9d5cc; --accent:#8a5a2b; --soft:#f5f2ec;
+          --ok:#2f6b3a; --okbg:#e8f1e9; --calc:#2b4f8a; --calcbg:#e7edf7; --gate:#9a4a12; --gatebg:#fbeee2; --no:#8a1f1f; --nobg:#f7e5e5; }
+  * { box-sizing:border-box; }
+  body { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; color:var(--ink); font-size:10.5pt; line-height:1.5; margin:0; background:#fff; }
+  h1 { font-size:26pt; line-height:1.15; margin:0 0 6pt; letter-spacing:-0.01em; }
+  h2 { font-size:15pt; margin:22pt 0 6pt; padding-top:6pt; border-top:1.5pt solid var(--ink); break-after:avoid; }
+  h3 { font-size:11.5pt; margin:14pt 0 4pt; break-after:avoid; }
+  p { margin:0 0 7pt; }
+  ul, ol { margin:0 0 8pt; padding-left:18pt; }
+  li { margin-bottom:3pt; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size:8.8pt; background:var(--soft); padding:0 3pt; border-radius:2pt; word-break:break-all; }
+  table { width:100%; border-collapse:collapse; margin:4pt 0 10pt; font-size:9pt; break-inside:auto; }
+  th { text-align:left; background:var(--soft); font-weight:600; border-bottom:1pt solid var(--ink); padding:4pt 5pt; }
+  td { border-bottom:0.5pt solid var(--rule); padding:4pt 5pt; vertical-align:top; }
+  tr { break-inside:avoid; }
+  .cover { height:9.2in; display:flex; flex-direction:column; justify-content:space-between; break-after:page; }
+  .eyebrow { text-transform:uppercase; letter-spacing:0.14em; font-size:8.5pt; color:var(--accent); font-weight:600; }
+  .lede { font-size:13pt; color:#3a3833; max-width:5.6in; }
+  .meta td { border:none; padding:2pt 0; font-size:9.5pt; }
+  .meta td:first-child { color:var(--muted); width:1.4in; }
+  .callout { background:var(--soft); border-left:3pt solid var(--accent); padding:8pt 10pt; margin:8pt 0 10pt; break-inside:avoid; }
+  .callout p:last-child { margin:0; }
+  .tag { display:inline-block; font-size:7.8pt; font-weight:700; letter-spacing:0.04em; padding:1pt 5pt; border-radius:8pt; white-space:nowrap; }
+  .t-ok { color:var(--ok); background:var(--okbg); }
+  .t-calc { color:var(--calc); background:var(--calcbg); }
+  .t-gate { color:var(--gate); background:var(--gatebg); }
+  .t-no { color:var(--no); background:var(--nobg); }
+  .muted { color:var(--muted); }
+  .small { font-size:8.8pt; }
+  .feature { border:0.75pt solid var(--rule); border-radius:4pt; padding:8pt 10pt; margin:0 0 8pt; break-inside:avoid; }
+  .feature h3 { margin-top:0; }
+  .feature .ac { font-size:9pt; color:#3a3833; }
+  .feature .ac b { color:var(--ink); }
+  .toc ol { columns:2; column-gap:24pt; }
+  .pb { break-before:page; }
+  figure { margin:6pt 0 12pt; break-inside:avoid; }
+  figcaption { font-size:8.5pt; color:var(--muted); margin-top:4pt; }
+  pre { font-family: Menlo, Consolas, monospace; font-size:8.3pt; background:var(--soft); padding:8pt; border-radius:3pt; white-space:pre-wrap; break-inside:avoid; margin:4pt 0 10pt; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<section class="cover">
+  <div>
+    <div class="eyebrow">Merkhet · Developer specification</div>
+    <h1 style="margin-top:18pt">Site Assessment</h1>
+    <p class="lede">Type in an address and get every rule that applies to building there. Each rule has a verified source, and the tool shows a 3D view of the site with the proposed building. The goal is a permit submission that the City of Columbus approves with no back-and-forth.</p>
+  </div>
+  <div>
+    <table class="meta">
+      <tr><td>Version</td><td>1.0 draft, December 2, 2026</td></tr>
+      <tr><td>Pilot jurisdiction</td><td>City of Columbus, Ohio (Franklin County)</td></tr>
+      <tr><td>Users</td><td>Merkhet admins only</td></tr>
+      <tr><td>Building types</td><td>Single-family home, ADU, addition or remodel, detached garage or accessory building</td></tr>
+      <tr><td>Shape</td><td>A self-contained module inside the Merkhet monolith, built so it can be lifted out as its own service and sold to other firms</td></tr>
+      <tr><td>Tech</td><td>Deliberately unspecified. This document says what to build and the boundaries to keep, not which libraries to use.</td></tr>
+      <tr><td>Companion files</td><td><code>research/zoning.md</code>, <code>research/building.md</code>, <code>research/parcel-3d.md</code>. These are the raw source notes behind sections 7 to 9, with URLs and fetch logs.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="toc">
+  <h2 style="border-top:none;margin-top:0">Contents</h2>
+  <ol>
+    <li>Why this exists</li>
+    <li>The one rule: verified or flagged, never guessed</li>
+    <li>Who uses it and how</li>
+    <li>Features (must-haves)</li>
+    <li>Later features</li>
+    <li>The rule library</li>
+    <li>Columbus data sources and access</li>
+    <li>Where automation stops: human gates</li>
+    <li>Columbus starter rules</li>
+    <li>Architecture: a module today, a service tomorrow</li>
+    <li>Data model</li>
+    <li>Service contract</li>
+    <li>3D view</li>
+    <li>Acceptance testing</li>
+    <li>Build order</li>
+    <li>Open questions</li>
+  </ol>
+</section>
+
+<h2>1. Why this exists</h2>
+<p>Before Merkhet draws a house, someone has to answer one question: <b>what can we build on this lot, and what will the city ask for?</b> The answer is spread across the zoning map, the zoning code, the state building code, flood maps, utility rules, historic commissions, and the county parcel record. Today that research is done by hand for every job. When something is missed, the city sends a correction letter and the permit slips by a week or more.</p>
+<p>Site Assessment turns that research into a search. An admin enters an address and what they plan to build. The tool returns a checklist of every rule that applies. Each rule shows its value, where it came from, and when it was last checked. Anything the tool cannot verify is listed as a task for a person, with the place to find the answer.</p>
+<h3>What success looks like</h3>
+<ul>
+  <li>A residential permit for a Columbus lot gets approved without a correction letter caused by a missed zoning or site rule.</li>
+  <li>Site research for a typical lot takes minutes instead of hours.</li>
+  <li>Every value in an assessment can be traced to a source a plans examiner would accept.</li>
+  <li>Two admins searching the same address with the same inputs get the same answer.</li>
+</ul>
+<h3>What it is not</h3>
+<ul>
+  <li>It is not part of the project workflow. It is a separate tab with its own search, and it blocks or moves nothing on the board.</li>
+  <li>It is not visible to clients and does not appear in client emails.</li>
+  <li>It does not submit permits. The city's portal requires a logged-in person who accepts its terms.</li>
+  <li>It is not a design tool. The 3D building is a simple massing to check fit, not a model of the house.</li>
+</ul>
+
+<h2>2. The one rule: verified or flagged, never guessed</h2>
+<div class="callout">
+  <p><b>No interpreted or AI-generated conclusions are ever shown as fact.</b> A wrong setback that looks authoritative is worse than a blank, because it ends up in a permit set. Every line in an assessment has exactly one of the statuses below. There is no "probably" status.</p>
+</div>
+<table>
+  <tr><th style="width:1.3in">Status</th><th>Meaning</th><th style="width:2.2in">Example</th></tr>
+  <tr><td><span class="tag t-ok">VERIFIED</span></td><td>Read directly from an official record or data service, or from a rule in the rule library that a person has checked against the code text. It shows the citation and the date the source was current.</td><td>Zoning district R-3 (city zoning map, layer 20, queried today). Max height 35 ft (C.C. 3332.29, current through Ord. 2526-2025).</td></tr>
+  <tr><td><span class="tag t-calc">COMPUTED</span></td><td>Plain arithmetic on verified inputs, using a formula that is itself a verified rule. The formula and its inputs are shown so anyone can redo it. No judgment is involved.</td><td>Required rear yard 1,250 sf = 25% × lot area 5,000 sf (C.C. 3332.27; lot area from the parcel polygon).</td></tr>
+  <tr><td><span class="tag t-gate">NEEDS CHECK</span></td><td>The rule applies or might apply, but its value can't be verified automatically. It shows what to check, where, and who answers. A person resolves it and records the answer with their name and source, and only then does it count as verified.</td><td>Front building line: read the 3332.21 table for this street's classification. Easements: pull the plat from the County Recorder.</td></tr>
+  <tr><td><span class="tag t-no">NOT ALLOWED</span></td><td>A verified rule says the proposal fails. The tool shows the rule, the proposed value, and the limit, and notes that a variance is the only path.</td><td>Detached garage 900 sf &gt; 720 sf limit (C.C. 3332.38).</td></tr>
+</table>
+<h3>Where AI is allowed, and where it isn't</h3>
+<ul>
+  <li><b>Allowed, behind a person:</b> an AI may help an admin <i>draft</i> a rule from code text in the rule library editor. The draft stays invisible to assessments until a person checks it word for word against the source and approves it (section 6).</li>
+  <li><b>Allowed, as a pointer:</b> an AI may help find which document to read. It may never supply the answer itself.</li>
+  <li><b>Not allowed:</b> AI-generated values, summaries presented as rules, inferred building heights, or any "likely" conclusion in an assessment.</li>
+</ul>
+<p>When the tool doesn't know something, it says so and turns it into a NEEDS CHECK item. Silence is a bug: a rule that applies but isn't shown is the failure this product exists to prevent.</p>
+
+<h2>3. Who uses it and how</h2>
+<p><b>Users:</b> Merkhet admins (the existing <code>admin</code> and <code>developer</code> roles). Staff without admin rights don't see the tab. In the future standalone product, each customer firm has its own admins.</p>
+<h3>The main flow</h3>
+<ol>
+  <li><b>Search.</b> The admin opens <i>Site Assessment</i> and types an address or Franklin County parcel ID into a single search bar. The tool shows matching parcels, and the admin picks one.</li>
+  <li><b>Parcel profile.</b> The tool shows the parcel outline on a map with its ID, lot area, frontage, zoning district, overlays, flood zone, existing buildings, and recent permits and variances. Each item has its source.</li>
+  <li><b>Describe the proposal.</b> The admin picks a building type and fills in bedrooms, bathrooms, conditioned square feet, stories, footprint size, and height. For an addition, they also enter the added area. For a garage, they enter its size and how vehicles enter.</li>
+  <li><b>Assessment.</b> A checklist grouped by topic: Zoning, Building code, Site and right-of-way, Utilities, Flood and environment, and Reviews and approvals. Every line shows its status, value, the proposal's value, citation, and as-of date.</li>
+  <li><b>3D view.</b> Neighboring buildings and terrain, the parcel boundary, setback lines, the buildable envelope, and a massing block for the proposed building. Lines that break a rule turn red.</li>
+  <li><b>Resolve checks.</b> The admin works the NEEDS CHECK list: reads the document, records the answer and its source, and the line turns VERIFIED with their name on it.</li>
+  <li><b>Save and export.</b> The assessment is saved with a snapshot of every source used. It exports as a PDF report with every citation listed, ready to hand to whoever prepares the permit set.</li>
+</ol>
+<p>Changing any input (for example, 2 stories to 1) reruns the assessment immediately. The checklist shows what changed.</p>
+
+<h2 class="pb">4. Features (must-haves)</h2>
+<p class="muted small">Each feature lists its acceptance criteria. These define "done."</p>
+
+<div class="feature"><h3>F1. Address and parcel search</h3>
+<p>A single search bar that accepts a street address or a parcel ID (formats <code>010-067008</code> or <code>01006700800</code>).</p>
+<p class="ac"><b>Done when:</b> an address resolves to exactly one parcel using an official address-point layer, which carries the parcel ID. A geocoded point is a fallback only, and it is never used to look up zoning. Zoning is looked up by the parcel polygon, because a point can land in the street. If the address matches no parcel or several parcels, the admin picks one, and the choice is recorded. Addresses outside Columbus city limits get a clear "outside pilot jurisdiction" message, not a partial answer.</p></div>
+
+<div class="feature"><h3>F2. Parcel profile</h3>
+<p>Everything known about the lot, each item with its source and as-of date: parcel ID, tax district, owner of record, legal description, land use or class code, lot area, frontage and depth, existing buildings (footprint, year built, floor area), zoning district and height district, overlays (historic or design review, planning, commercial, airport, flood, special parking), area commission, recent building permits, BZA and council variances, and pending rezonings.</p>
+<p class="ac"><b>Done when:</b> lot area, frontage, and depth computed from the polygon are labeled COMPUTED with the method shown. A field the county publishes with unclear units (for example "legal acres") is not used until its units are confirmed. A parcel split between two zoning districts is flagged NEEDS CHECK, not resolved by picking one.</p></div>
+
+<div class="feature"><h3>F3. Proposal inputs</h3>
+<p>Building type (single-family home, ADU attached or detached, addition, remodel, detached garage or accessory building), bedrooms, bathrooms, conditioned floor area, stories, footprint, height to the highest point, and garage size and access. For an addition, the existing floor area comes from the parcel record and the admin can override it.</p>
+<p class="ac"><b>Done when:</b> inputs are validated (for example, an ADU can't be larger than the house) and every change reruns the assessment in under 2 seconds once parcel data is cached.</p></div>
+
+<div class="feature"><h3>F4. Rules engine and checklist</h3>
+<p>Runs every active rule in the library that applies to this jurisdiction, district, overlays, and building type, and checks the proposal against it.</p>
+<p class="ac"><b>Done when:</b> the engine is deterministic, so the same inputs and the same rule library version always give the same output. Each result carries a status from section 2, the rule's citation, and the inputs used. Rules that apply but have no verified value appear as NEEDS CHECK. The checklist can be filtered by status and topic.</p></div>
+
+<div class="feature"><h3>F5. Citations and evidence</h3>
+<p>Every line links to its source: code section and ordinance number, data layer and query, or document and page. It shows the date the source was current and when it was last checked.</p>
+<p class="ac"><b>Done when:</b> a plans examiner reading the exported report could find every cited source without asking. Licensing limits apply: if code text can't be shown verbatim (section 7), the report shows the section number, a link, and Merkhet's own short paraphrase, labeled as a paraphrase.</p></div>
+
+<div class="feature"><h3>F6. Human checks (NEEDS CHECK queue)</h3>
+<p>Each unverifiable item becomes a task that says what to find, where to find it (link, office, phone or form), and who usually answers. When resolved, it records the answer, the source, the person, and the date.</p>
+<p class="ac"><b>Done when:</b> an assessment shows how many checks are open, and the export states "N items not yet verified" on its first page. An assessment with open checks can be saved and exported but is visibly marked incomplete.</p></div>
+
+<div class="feature"><h3>F7. 3D site view</h3>
+<p>Terrain, neighboring buildings with real heights, the parcel boundary, setback lines, the buildable envelope (setbacks plus the height limit), and the proposed massing. Details are in section 13.</p>
+<p class="ac"><b>Done when:</b> the massing updates with the inputs, a rule failure is visible in 3D, and every height and line shown comes from verified or computed data. Anything that isn't is drawn differently and labeled.</p></div>
+
+<div class="feature"><h3>F8. Saved assessments and history</h3>
+<p>Assessments are saved with a snapshot: rule library version, data source dates, inputs, and results. They can optionally be linked to a Merkhet project, but this is never required and never affects the project.</p>
+<p class="ac"><b>Done when:</b> reopening an old assessment shows exactly what it showed then, and offers "rerun with current rules," which highlights any differences.</p></div>
+
+<div class="feature"><h3>F9. Report export</h3>
+<p>A PDF with the parcel profile, inputs, the full checklist with citations, open checks, a 2D site plan diagram (parcel, setbacks, footprint), a 3D snapshot, and a source list with as-of dates.</p>
+<p class="ac"><b>Done when:</b> the PDF stands alone without the app, carries a disclaimer that it is research for permit preparation and not a city determination, and lists the rule library version.</p></div>
+
+<div class="feature"><h3>F10. Rule library admin</h3>
+<p>The screen where rules are written, verified, versioned, and retired. Details are in section 6.</p>
+<p class="ac"><b>Done when:</b> no rule reaches an assessment without a named verifier and a source. Every change is versioned, and old assessments keep pointing to the version they used.</p></div>
+
+<div class="feature"><h3>F11. Source change watch</h3>
+<p>A list of the sources each rule depends on, with a scheduled check for changes. Examples are Municode's "Recent Changes" for the Columbus code, the Ohio Board of Building Standards page for the code update, and the dates of zoning map layers.</p>
+<p class="ac"><b>Done when:</b> a change to a watched source puts the affected rules into "re-verify" status and shows a banner on assessments that used them. Two changes are known to be coming now (section 16).</p></div>
+
+<div class="feature"><h3>F12. "This is wrong" feedback</h3>
+<p>Any line can be flagged with a note. Flags go to the rule library as review items, so a wrong rule gets fixed at the source rather than patched in one assessment.</p>
+<p class="ac"><b>Done when:</b> a flag shows the line, the assessment, the inputs, and the note, and resolving it records what changed.</p></div>
+
+<h2>5. Later features</h2>
+<ul>
+  <li><b>Ask about this site.</b> A question box that answers only from the assessment's own verified lines and cited documents, quoting the citation. If the answer isn't there, it says so. It must never generate a new rule.</li>
+  <li><b>Draft site plan export.</b> A dimensioned site plan sheet (parcel, setbacks, footprint, driveway) as a starting point for the permit set.</li>
+  <li><b>More jurisdictions.</b> Suburbs around Columbus first, since they share the county's parcel data, then other Ohio cities, then other states (section 10).</li>
+  <li><b>Comparable approvals.</b> Nearby permits and variances for similar projects, from the city's public permit and variance layers, shown as precedent and never as a rule.</li>
+</ul>
+
+<h2 class="pb">6. The rule library</h2>
+<p>The rule library is the heart of the product. Most of the hard work is writing it and keeping it current. A rule is a structured, human-verified statement of one requirement.</p>
+<h3>What a rule contains</h3>
+<table>
+  <tr><th style="width:1.6in">Field</th><th>Purpose</th></tr>
+  <tr><td>Jurisdiction</td><td>For example, City of Columbus. Rules from the state apply to every Ohio jurisdiction.</td></tr>
+  <tr><td>Topic</td><td>Zoning, building code, site and right-of-way, utilities, flood and environment, or reviews and approvals.</td></tr>
+  <tr><td>Applies when</td><td>Conditions: districts, overlays, building types, lot conditions (corner lot, lot width 40 ft or less, flood zone, pre-1959 lot of record). Written as structured conditions, not prose.</td></tr>
+  <tr><td>Requirement</td><td>A fixed value, a formula over parcel or proposal values, a yes/no requirement (for example, "Certificate of Appropriateness required"), or a document requirement (for example, "boundary survey required on site plan").</td></tr>
+  <tr><td>Unit and comparison</td><td>For example ft, sf, %, and minimum, maximum, or the larger of two values.</td></tr>
+  <tr><td>Citation</td><td>Source document, section, ordinance or edition, URL, page, and a "current through" date.</td></tr>
+  <tr><td>Source excerpt</td><td>The exact source text the rule was written from, stored privately for verification only. Whether it can be shown to users depends on licensing (section 7).</td></tr>
+  <tr><td>Verification</td><td>Who checked it against the source, when, and how (read the official text or got a city confirmation).</td></tr>
+  <tr><td>Status</td><td>Draft, active, needs re-verification, or retired. Only active rules run.</td></tr>
+  <tr><td>Version</td><td>Every edit makes a new version. Assessments record which versions they used.</td></tr>
+</table>
+<h3>Lifecycle</h3>
+<p><b>Draft</b> (written by an admin, optionally with an AI helper) → <b>Verified</b> (a second person checks it word for word against the source and signs off) → <b>Active</b> → <b>Needs re-verification</b> (a watched source changed, or someone flagged it) → back to Active, or <b>Retired</b>.</p>
+<div class="callout"><p><b>Two-person rule.</b> The person who drafts a rule can't be the one who verifies it. In a two-person firm this is a light step, but it is what makes the "verified" label mean something.</p></div>
+
+<h2 class="pb">7. Columbus data sources and access</h2>
+<p>Researched December 2, 2026 with live queries where possible. The full notes, URLs, and fetch logs are in <code>research/</code>. <b>Access</b> means whether software may fetch the source automatically, based on its robots.txt, terms, and technical barriers.</p>
+<table>
+  <tr><th style="width:1.55in">Source</th><th>What it gives</th><th style="width:0.85in">Format</th><th style="width:1.75in">Access</th></tr>
+  <tr><td><b>Franklin County Auditor parcels</b><br><span class="small muted">gis.franklincountyohio.gov ParcelFeatures</span></td><td>Parcel polygon, parcel ID, owner, legal description, class and use codes, year built, floor area, rooms, values, sales, flood flag (about 120 fields). The polygon updates every weeknight, and the building tables monthly.</td><td>Map service (query by point or polygon) and bulk download</td><td><span class="tag t-ok">OPEN</span> Tested live. No robots.txt found. Data is provided "as is," with no stated limit on automated use.</td></tr>
+  <tr><td><b>Address points</b><br><span class="small muted">Franklin County and City of Columbus</span></td><td>Official address locations, each carrying the parcel ID, so an address links straight to its parcel.</td><td>Map service and download</td><td><span class="tag t-ok">OPEN</span></td></tr>
+  <tr><td><b>Ohio statewide geocoder</b><br><span class="small muted">maps.ohio.gov LBRS locator</span></td><td>Address to coordinates, with a match score.</td><td>Geocode service</td><td><span class="tag t-ok">OPEN</span> Tested live, score 100. The Census geocoder is a weaker national fallback because it interpolates.</td></tr>
+  <tr><td><b>Columbus zoning map</b><br><span class="small muted">gis.columbus.gov Applications/Zoning</span></td><td>Base zoning (including the new Zone In districts), height district, rezoning ordinance, proposed rezonings, BZA and council variances, pending variances, historic and design review areas, planning and commercial overlays, area commissions, flood, airport noise, special parking, city limits.</td><td>Map service, query by polygon</td><td><span class="tag t-ok">OPEN</span> Tested live. Query with the parcel polygon, not a point.</td></tr>
+  <tr><td><b>Columbus building and zoning layers</b><br><span class="small muted">gis.columbus.gov Schemas/BuildingZoning</span></td><td>Building permits (type, status, date, area), site engineering permits, code enforcement cases, variances.</td><td>Map service</td><td><span class="tag t-ok">OPEN</span></td></tr>
+  <tr><td><b>Columbus City Code, Title 33 Zoning</b><br><span class="small muted">library.municode.com</span></td><td>The zoning rules themselves (residential districts in Ch. 3332, parking in 3312, site standards in 3321, flood plain in 3385, and others). Title 34 holds the new 2024 code.</td><td>JavaScript-only web app</td><td><span class="tag t-no">RESTRICTED</span> robots.txt blocks AI agents by name, and the terms forbid systematic scraping and building products from the content. <b>Do not scrape.</b> Rules are written by hand from the text (section 6). See open question 1 on licensing.</td></tr>
+  <tr><td><b>Residential Code of Ohio</b> (2019 RCO, OAC 4101:8, based on the 2018 IRC)<br><span class="small muted">codes.ohio.gov, ICC</span></td><td>Building code: permits, drawings, structure, egress, fire separation, and energy (climate zone 5A).</td><td>Filed PDFs (state). Paid web app and PDF (ICC).</td><td><span class="tag t-no">RESTRICTED</span> codes.ohio.gov blocks all bots in robots.txt. ICC and UpCodes block AI agents and sell the text ($129 PDF, single user). Cite section numbers. Showing text needs a license.</td></tr>
+  <tr><td><b>Columbus Building &amp; Zoning Services documents</b><br><span class="small muted">columbus.gov</span></td><td>Residential plan requirements, zoning site plan form, plan review checklist, submission standards, detached garage sheet, ADU handbook, design criteria (CIC-09), 2026 fee schedule.</td><td>HTML and PDF</td><td><span class="tag t-gate">MIXED</span> Most pages and PDFs are open to crawlers. Some paths are disallowed in robots.txt. Download the PDFs once by hand, store them as versioned sources, and watch them for changes.</td></tr>
+  <tr><td><b>Footprints with heights</b><br><span class="small muted">Franklin County BaseMap Reference_Data</span></td><td>Building outlines with base elevation, roof elevation, and roof height. This is the source for neighbors in 3D.</td><td>Map service</td><td><span class="tag t-ok">OPEN</span> Tested live (Ohio Statehouse returned a height of 153.1 ft).</td></tr>
+  <tr><td><b>Terrain</b><br><span class="small muted">USGS 3DEP, Columbus 2019 LiDAR</span></td><td>High-density point cloud (QL0) and a 1-ft bare-earth elevation model for all of Franklin County. The Auditor also publishes 2-ft contours.</td><td>Download and elevation service</td><td><span class="tag t-ok">OPEN</span> Public domain.</td></tr>
+  <tr><td><b>FEMA flood maps (NFHL)</b></td><td>Flood zone, and the map panel number and date the site plan needs.</td><td>Map service</td><td><span class="tag t-ok">OPEN</span> Tested live. Use FEMA's map, not the city's copy, as the source of record.</td></tr>
+  <tr><td><b>Wetlands and soils</b><br><span class="small muted">USFWS NWI, USDA SSURGO</span></td><td>Mapped wetlands, and soil type for screening.</td><td>Map service</td><td><span class="tag t-ok">OPEN</span> For screening only. A wetland delineation or soils report is professional work (section 8).</td></tr>
+  <tr><td><b>Right-of-way</b><br><span class="small muted">Franklin County Auditor</span></td><td>Right-of-way polygons, used to compute street width.</td><td>Map service</td><td><span class="tag t-ok">OPEN</span> Street width is COMPUTED.</td></tr>
+  <tr><td><b>Legislation</b><br><span class="small muted">Columbus Legistar API</span></td><td>Rezoning and variance ordinances that hold the conditions for limited-overlay, CPD, and PUD lots.</td><td>API, no token needed</td><td><span class="tag t-gate">PARTIAL</span> Ordinances before 2003 are scanned images, and those before 1986 need a records request.</td></tr>
+  <tr><td><b>County Recorder</b></td><td>Deeds, plats, easements, deed restrictions.</td><td>Search with OCR over scanned images</td><td><span class="tag t-no">HUMAN ONLY</span> robots.txt disallows AI agents and nearly everything for other bots. Downloads need an account. A person pulls documents.</td></tr>
+  <tr><td><b>Permit portal</b><br><span class="small muted">Accela Citizen Access, portal.columbus.gov</span></td><td>Permit records and applications.</td><td>Web app</td><td><span class="tag t-no">HUMAN ONLY</span> Applying needs a login and accepting terms. The tool never submits.</td></tr>
+  <tr><td><b>Water and sewer</b></td><td>Main locations, capacity, tap availability.</td><td>None public</td><td><span class="tag t-no">HUMAN ONLY</span> No public map service was found. Ask the city or call Ohio 811. Tap fees are published (sewer: $85 permit, $45 per foot of frontage, and a $3,892 capacity charge for a standard 3/4-inch tap).</td></tr>
+</table>
+<p class="small muted">During research, this environment's network proxy blocked direct requests to government hosts, so pages were fetched through two web-fetch services. That says nothing about the hosts themselves. The production service must honor each source's robots.txt and terms as listed above.</p>
+
+<h2 class="pb">8. Where automation stops: human gates</h2>
+<p>These items can't be verified from public data, or the source forbids automated access. Each one becomes a standard NEEDS CHECK item with these instructions.</p>
+<table>
+  <tr><th style="width:1.7in">Item</th><th>Why it can't be automated</th><th style="width:2in">Who answers / where</th></tr>
+  <tr><td>Front building line (setback)</td><td>Set by the 3332.21 table by street classification (Multimodal Thoroughfare Plan), with corner-lot rules in 3332.22. The table didn't come through in research and needs a careful human read.</td><td>Admin reads C.C. 3332.21–.22 once per street class and enters it as rules. Confirm edge cases with a BZS zoning plans examiner.</td></tr>
+  <tr><td>Easements, plats, deed restrictions, HOA covenants</td><td>Private records, scanned, and the Recorder forbids bots. The Auditor's easement layer is points only.</td><td>Franklin County Recorder (person searches), title report, HOA documents from the owner.</td></tr>
+  <tr><td>Limited overlay, CPD, PUD conditions</td><td>The zoning layer's text field is a placeholder. Conditions live in ordinances, and older ones are scanned.</td><td>Legistar ordinance text. Records request for pre-1986. BZS for registered plans.</td></tr>
+  <tr><td>Variance conditions on the lot</td><td>Conditions are in the variance record, not the map.</td><td>Permit portal record or BZA results.</td></tr>
+  <tr><td>Historic or design review</td><td>A Certificate of Appropriateness is a discretionary review, not a rule.</td><td>The commission named in the historic layer (German, Italian, or Victorian Village Commission, Historic Resources Commission, University Impact District Review Board, and others).</td></tr>
+  <tr><td>Area commission review</td><td>Advisory process, with no fixed rules.</td><td>The area commission named in the zoning layer.</td></tr>
+  <tr><td>Nonconforming or grandfathered lots and buildings</td><td>Depends on history the data doesn't hold.</td><td>BZS zoning. A zoning confirmation letter is the only city-certified answer.</td></tr>
+  <tr><td>Water and sewer availability and capacity</td><td>No public data.</td><td>Columbus Division of Water and Division of Sewerage and Drainage. Ohio 811 before digging (2 working days' notice).</td></tr>
+  <tr><td>Soils, wetlands, stream corridor</td><td>Maps are screening only. The city assumes 1,500 psf soil bearing without a report.</td><td>Geotechnical engineer, wetland delineation, Stormwater Drainage Manual (2026 edition, stream corridor protection zone).</td></tr>
+  <tr><td>Flood specifics</td><td>Freeboard and floodplain construction rules are in C.C. Ch. 1150 and 3385, which weren't retrieved.</td><td>Admin writes rules from the text. Elevation certificate from a surveyor.</td></tr>
+  <tr><td>Professional seal</td><td>City submission standards ask for a design professional seal on every sheet, but whether this applies to 1–3 family homes is unclear.</td><td>BZS building plan review (one call, then make it a rule).</td></tr>
+  <tr><td>Conflicting city documents</td><td>Shed permit threshold: a city FAQ says 120 sf, while the state code and another city sheet say 200 sf. The city's design wind speed of 90 mph also needs confirming.</td><td>BZS. Record the answer as the rule's source.</td></tr>
+  <tr><td>Sidewalk and street tree requirements</td><td>Case by case. The street tree permit form is a third-party web form.</td><td>Department of Public Service (905 permit), Recreation and Parks Forestry.</td></tr>
+  <tr><td>Code interpretations</td><td>Official interpretations aren't searchable as data.</td><td>Ohio Board of Building Standards interpretations, BZS.</td></tr>
+</table>
+
+<h2 class="pb">9. Columbus starter rules</h2>
+<p>These come from Chapter 3332 (residential districts), read during research and current through Ord. 2526-2025 (November 24, 2025). <b>They are inputs to the verification step, not finished rules.</b> Each one still needs the two-person check against the official text before it goes active.</p>
+<table>
+  <tr><th style="width:1.7in">Rule</th><th>Requirement</th><th style="width:0.9in">Section</th></tr>
+  <tr><td>Minimum lot width</td><td>50 ft in R-1, R-2, R-3, R-2F, R-4. 60 ft SR. 80 ft RR. 100 ft LRR and RRR.</td><td>3332.05</td></tr>
+  <tr><td>Minimum lot area</td><td>R-1 7,200 sf. R-2 and R-3 5,000 sf. R-2F 6,000 sf for a single-family home. R-4 5,000 sf for a single-family home.</td><td>3332.06–.15</td></tr>
+  <tr><td>Lots of record before 1959</td><td>A detached single-family home is allowed on a lot of record as of January 14, 1959, regardless of width and area.</td><td>3332.16</td></tr>
+  <tr><td>Lot coverage</td><td>All buildings and roofed structures cover at most 50% of the lot.</td><td>3332.18</td></tr>
+  <tr><td>Side yards</td><td>Minimum 5 ft each side (7.5 ft in rural districts, 3 ft on lots 40 ft wide or less). Both sides together must total 20% of lot width, capped at 16 ft.</td><td>3332.25</td></tr>
+  <tr><td>Rear yard</td><td>25% of lot area.</td><td>3332.27</td></tr>
+  <tr><td>Height</td><td>35 ft (or as set by the height district).</td><td>3332.29</td></tr>
+  <tr><td>Front building line</td><td><span class="tag t-gate">NEEDS CHECK</span> Table by street class, plus corner-lot reductions.</td><td>3332.21–.22</td></tr>
+  <tr><td>Detached garage</td><td>Up to 720 sf or 1/3 of the house's floor area. 15 ft tall. At most 45% of the rear yard. Not in an easement. 20 ft maneuvering area.</td><td>3332.38</td></tr>
+  <tr><td>ADU</td><td>Allowed in all residential districts. Size is the larger of 1,000 sf or 65% of the house, and never more than the house. Height 25 ft. Lot coverage up to 65%. No extra parking. A detached ADU goes in the rear yard: one may cover 45% of it, two 55%. No owner-occupancy rule. It must follow any limited overlay on the lot. Cite the code, not the ADU handbook (the handbook cites the wrong section for how many are allowed).</td><td>3332.355</td></tr>
+  <tr><td>Parking</td><td><span class="tag t-gate">NEEDS CHECK</span> Two spaces per unit for 1–3 unit dwellings, seen only in variance texts and not yet in Ch. 3312 itself.</td><td>3312.49</td></tr>
+  <tr><td>Permit not needed</td><td>Sheds up to 200 sf (but see the 120 sf conflict in section 8), fences up to 6 ft, retaining walls up to 4 ft.</td><td>RCO 105.2</td></tr>
+  <tr><td>Drawings must show</td><td>A detailed site plan drawn from a boundary survey. FEMA map data in flood areas.</td><td>RCO 106.1.3</td></tr>
+  <tr><td>Energy (climate zone 5A)</td><td>Ceiling R-49. Walls R-20 or R-13+5. Air leakage 5 air changes per hour or less, tested. Duct leakage 4 cfm per 100 sf or less. Alternative compliance paths allowed.</td><td>RCO 4101:8-11-01</td></tr>
+  <tr><td>Design criteria</td><td>Frost depth 32 in. Snow load 20 psf. Wind speed 90 mph (confirm, section 8).</td><td>CIC-09</td></tr>
+  <tr><td>Fees (2026)</td><td>New house or addition $1,100. Alteration or accessory building $385. Deck $350.</td><td>2026 fee schedule</td></tr>
+  <tr><td>Stormwater</td><td>2026 manual for designs submitted after September 8, 2026. Construction controls once disturbance reaches 2,000 sf. No building in the stream corridor protection zone.</td><td>SDM 2026</td></tr>
+  <tr><td>Ohio EPA stormwater permit</td><td>Needed at 1 acre of disturbance or more, or if the lot is part of a larger permitted development (individual lot notice of intent).</td><td>OHC000006</td></tr>
+</table>
+<p class="small muted">Not yet read: Ch. 3312 (parking), 3321 (site standards, sheds, fences), 3333 (apartment districts), 3370 (limited overlay), 3385 (flood plain), Title 34 (2024 code districts), Ch. 3116 (historic), and Ch. 1150 (floodplain). These are part of building the rule library.</p>
+
+<h2 class="pb">10. Architecture: a module today, a service tomorrow</h2>
+<p>Build it inside Merkhet for now, but as a self-contained unit that could be copied into its own repository and sold to other firms with no rewrites. The boundary rules matter more than any library choice.</p>
+
+<figure>
+<svg viewBox="0 0 700 430" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif" font-size="11">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c1b19"/></marker></defs>
+  <!-- host -->
+  <rect x="10" y="10" width="680" height="62" rx="6" fill="#f5f2ec" stroke="#1c1b19"/>
+  <text x="24" y="32" font-weight="700">Host app (Merkhet today; another firm's app or a standalone shell later)</text>
+  <text x="24" y="52" fill="#6b6862">Navigation, login, admin check. Embeds the Site Assessment UI and passes a signed "who is this admin, which firm" token.</text>
+  <line x1="350" y1="72" x2="350" y2="98" stroke="#1c1b19" marker-end="url(#a)"/>
+  <text x="358" y="90" fill="#6b6862" font-size="10">service contract only (section 12)</text>
+  <!-- module -->
+  <rect x="10" y="100" width="680" height="320" rx="6" fill="#fff" stroke="#8a5a2b" stroke-width="2"/>
+  <text x="24" y="120" font-weight="700" fill="#8a5a2b">Site Assessment module (own folder, own data, own config)</text>
+  <rect x="24" y="132" width="200" height="56" rx="4" fill="#e7edf7" stroke="#2b4f8a"/><text x="34" y="152" font-weight="700">UI</text><text x="34" y="168" font-size="10">Search, checklist, 3D view,</text><text x="34" y="181" font-size="10">rule library admin, export</text>
+  <rect x="250" y="132" width="200" height="56" rx="4" fill="#e7edf7" stroke="#2b4f8a"/><text x="260" y="152" font-weight="700">API</text><text x="260" y="168" font-size="10">The contract in section 12.</text><text x="260" y="181" font-size="10">Checks the host's token.</text>
+  <rect x="476" y="132" width="200" height="56" rx="4" fill="#e7edf7" stroke="#2b4f8a"/><text x="486" y="152" font-weight="700">Report builder</text><text x="486" y="168" font-size="10">PDF with citations,</text><text x="486" y="181" font-size="10">site diagram, 3D snapshot</text>
+  <rect x="24" y="206" width="200" height="70" rx="4" fill="#e8f1e9" stroke="#2f6b3a"/><text x="34" y="226" font-weight="700">Rules engine</text><text x="34" y="242" font-size="10">Deterministic. Parcel facts +</text><text x="34" y="255" font-size="10">proposal + active rules →</text><text x="34" y="268" font-size="10">checklist with statuses</text>
+  <rect x="250" y="206" width="200" height="70" rx="4" fill="#e8f1e9" stroke="#2f6b3a"/><text x="260" y="226" font-weight="700">Rule library</text><text x="260" y="242" font-size="10">Versioned, human-verified rules,</text><text x="260" y="255" font-size="10">citations, two-person sign-off,</text><text x="260" y="268" font-size="10">source watch</text>
+  <rect x="476" y="206" width="200" height="70" rx="4" fill="#e8f1e9" stroke="#2f6b3a"/><text x="486" y="226" font-weight="700">Assessment store</text><text x="486" y="242" font-size="10">Saved assessments, snapshots,</text><text x="486" y="255" font-size="10">human check answers,</text><text x="486" y="268" font-size="10">feedback flags</text>
+  <rect x="24" y="294" width="652" height="40" rx="4" fill="#fbeee2" stroke="#9a4a12"/><text x="34" y="312" font-weight="700">Jurisdiction adapters (one per place; same shape everywhere)</text><text x="34" y="326" font-size="10">resolveAddress · getParcel · getZoning · getOverlays · getFootprints · getTerrain · getFlood. Every answer carries source + as-of date.</text>
+  <rect x="24" y="346" width="200" height="60" rx="4" fill="#fff" stroke="#9a4a12"/><text x="34" y="364" font-weight="700" font-size="10.5">Columbus / Franklin Co.</text><text x="34" y="379" font-size="9.5">Auditor parcels, city zoning,</text><text x="34" y="392" font-size="9.5">county footprints, LBRS geocoder</text>
+  <rect x="250" y="346" width="200" height="60" rx="4" fill="#fff" stroke="#9a4a12"/><text x="260" y="364" font-weight="700" font-size="10.5">National layers</text><text x="260" y="379" font-size="9.5">FEMA flood, USGS terrain,</text><text x="260" y="392" font-size="9.5">USFWS wetlands, USDA soils</text>
+  <rect x="476" y="346" width="200" height="60" rx="4" fill="#fff" stroke="#9a4a12" stroke-dasharray="4 3"/><text x="486" y="364" font-weight="700" font-size="10.5">Next jurisdiction</text><text x="486" y="379" font-size="9.5">New adapter + new rules.</text><text x="486" y="392" font-size="9.5">No engine changes.</text>
+</svg>
+<figcaption>Everything inside the brown box ships together. The host only sees the contract.</figcaption>
+</figure>
+
+<h3>Boundary rules (non-negotiable)</h3>
+<ol>
+  <li><b>One folder.</b> All code, data definitions, migrations, config, and tests for Site Assessment live under one top-level folder. Nothing outside it imports from inside it except through the contract.</li>
+  <li><b>No reaching into Merkhet.</b> The module never imports Merkhet's types, database helpers, auth helpers, or UI kit internals. It may use shared generic libraries, but not Merkhet's own code.</li>
+  <li><b>Own data.</b> Its tables live in their own schema or namespace with their own migrations. It never reads or writes Merkhet tables. The optional link to a Merkhet project is an opaque ID string supplied by the host.</li>
+  <li><b>Identity comes from the host.</b> The host tells the module who the user is, their role, and their firm (tenant), through a signed token or a trusted server-side call. The module does its own admin check on every request.</li>
+  <li><b>Multi-tenant from day one.</b> Every saved row carries a tenant ID, even though Merkhet is the only tenant. Rules can be shared (jurisdiction rules) or firm-specific (a firm's own notes).</li>
+  <li><b>Config, not code, per jurisdiction.</b> Adapters are registered by jurisdiction. Adding a city means a new adapter and new rules, with no change to the engine or UI.</li>
+  <li><b>Own secrets and settings.</b> Keys for map tiles or other services belong to the module's config, not Merkhet's.</li>
+  <li><b>Cache with provenance.</b> Fetched source data is cached with its source URL, query, and fetch time. The cache can be refreshed but is never edited by hand.</li>
+</ol>
+<p><b>The lift-out test:</b> copy the folder into an empty project, give it a database and a minimal host shell that issues identity tokens, and it runs. Make this a check in the build (a script that fails if anything outside the folder is imported).</p>
+
+<h2>11. Data model</h2>
+<p class="muted small">Logical model. Names are suggestions.</p>
+<table>
+  <tr><th style="width:1.5in">Entity</th><th>Key fields</th></tr>
+  <tr><td>tenant</td><td>id, name (the firm)</td></tr>
+  <tr><td>jurisdiction</td><td>id, name, parent (Columbus → Ohio), adapter key, active</td></tr>
+  <tr><td>source</td><td>id, jurisdiction, kind (code, map layer, document, data service), title, URL, edition or ordinance, current-through date, access policy (open, restricted, human only), watch schedule, last checked</td></tr>
+  <tr><td>rule / rule_version</td><td>rule id, version, jurisdiction, topic, applies-when conditions, requirement (value, formula, yes/no, document), unit, comparison, source id, section, page, excerpt (private), status, drafted by, verified by, verified at</td></tr>
+  <tr><td>parcel_snapshot</td><td>parcel ID, jurisdiction, geometry, attributes, per-field source and fetch time</td></tr>
+  <tr><td>assessment</td><td>id, tenant, parcel snapshot, proposal inputs, rule versions used, source dates, created by, created at, optional host project ref, status (complete or has open checks)</td></tr>
+  <tr><td>assessment_line</td><td>assessment, rule version, status (verified, computed, needs check, not allowed), required value, proposed value, formula and inputs, citation</td></tr>
+  <tr><td>human_check</td><td>assessment line, what to find, where, answer, answer source, answered by, answered at</td></tr>
+  <tr><td>feedback_flag</td><td>assessment line, note, raised by, resolution, resolved by</td></tr>
+</table>
+
+<h2>12. Service contract</h2>
+<p>The only surface the host uses. It is written as operations, so it can be an in-process call today and HTTP later.</p>
+<pre>searchParcels(query)                       → [{ parcelId, address, jurisdiction, matchQuality }]
+getParcelProfile(parcelId)                 → profile with per-field source + as-of
+runAssessment(parcelId, proposal)          → { lines[], openChecks, envelope, ruleLibraryVersion }
+saveAssessment(parcelId, proposal, hostProjectRef?) → assessmentId
+getAssessment(assessmentId)                → saved assessment exactly as it was
+rerunAssessment(assessmentId)              → new result + diff against saved
+resolveCheck(checkId, answer, source)      → updated line
+flagLine(lineId, note)                     → flagId
+exportReport(assessmentId)                 → PDF
+getSiteScene(parcelId, proposal)           → 3D scene data (section 13)
+-- rule library (admin) --
+listRules(filter) · draftRule(rule) · verifyRule(ruleId, version) · retireRule(ruleId)
+listSources() · checkSourceChanges()</pre>
+<p>Every call carries the host-issued identity (user, role, tenant). Every response that states a fact carries its source.</p>
+
+<h2>13. 3D view</h2>
+<p>Its job is to show the rules in space, so an admin can see whether the proposed building fits, not to render a pretty house.</p>
+<h3>Layers</h3>
+<table>
+  <tr><th style="width:1.6in">Layer</th><th>Source</th><th style="width:1.3in">Status shown</th></tr>
+  <tr><td>Terrain</td><td>USGS 3DEP 1-ft bare-earth model (Columbus 2019 LiDAR)</td><td><span class="tag t-ok">VERIFIED</span></td></tr>
+  <tr><td>Neighboring buildings</td><td>Franklin County footprints, extruded from base elevation to roof elevation. Flat-topped boxes, labeled as simplified.</td><td><span class="tag t-ok">VERIFIED</span> heights</td></tr>
+  <tr><td>Parcel boundary</td><td>Auditor parcel polygon</td><td><span class="tag t-ok">VERIFIED</span></td></tr>
+  <tr><td>Setback lines and buildable envelope</td><td>Setback rules applied to the polygon, extruded to the height limit</td><td><span class="tag t-calc">COMPUTED</span> Dashed where a setback is NEEDS CHECK</td></tr>
+  <tr><td>Proposed massing</td><td>Proposal inputs (footprint, stories, height), placed by the admin inside the lot</td><td>Proposal. Red where it breaks a rule.</td></tr>
+  <tr><td>Aerial imagery (optional)</td><td>Ohio statewide imagery, as a ground texture</td><td>Context only</td></tr>
+</table>
+<h3>Rules for the 3D view</h3>
+<ul>
+  <li>No inferred heights. Buildings with no measured height are drawn as flat outlines and labeled "height unknown." Some third-party 3D building sets estimate heights, so they can't be used as fact.</li>
+  <li><b>Photorealistic 3D map tiles</b> (for example Google's) may only be an optional visual backdrop that can be toggled. Their terms forbid caching, measuring, tracing, or mixing with other maps, and they require visible credits. Nothing measured may come from them. Check their commercial terms before the product is sold to other firms.</li>
+  <li>The admin can drag and rotate the massing inside the lot. Its position is saved with the assessment and drives the setback checks (distance to each lot line, computed).</li>
+  <li>Units are feet. The scene uses the Ohio State Plane South coordinate system (feet) for measurements, so distances match the county's data.</li>
+</ul>
+
+<h2 class="pb">14. Acceptance testing</h2>
+<p>Austin and Kolb should supply 10 to 15 real Columbus addresses with known outcomes (past permits that were approved or got correction letters). Until then, test with a set that covers:</p>
+<ul>
+  <li>An ordinary R-3 lot (for example, Clintonville) with a single-family home, and again with a detached ADU.</li>
+  <li>A narrow lot 40 ft wide or less (the 3 ft side yard rule).</li>
+  <li>A corner lot (front building line reduction, NEEDS CHECK).</li>
+  <li>A lot in a historic district, such as German Village (Certificate of Appropriateness gate).</li>
+  <li>A lot in one of the new Zone In districts (UCR or UGN).</li>
+  <li>A lot touching a FEMA flood zone.</li>
+  <li>A lot with a council variance or limited overlay.</li>
+  <li>A pre-1959 substandard lot of record.</li>
+  <li>An address outside city limits but in Franklin County (must refuse cleanly).</li>
+  <li>A detached garage over 720 sf (must show NOT ALLOWED).</li>
+</ul>
+<p><b>Pass criteria:</b> every line has a status and a citation. No rule that a Merkhet admin knows applies is missing. Each COMPUTED value can be redone by hand. Running the same address twice gives identical output.</p>
+
+<h2>15. Build order</h2>
+<ol>
+  <li><b>Foundation.</b> Module folder, boundary check, its own data schema, host identity handoff, admin-only tab in Merkhet.</li>
+  <li><b>Columbus adapter.</b> Address search, parcel profile, zoning and overlays by polygon, flood, footprints. Cache with provenance.</li>
+  <li><b>Rule library.</b> Data model, admin editor, two-person verification, versioning. Load and verify the Chapter 3332 starter rules plus the building code and site items in section 9.</li>
+  <li><b>Rules engine and checklist.</b> Statuses, formulas, citations, NEEDS CHECK items from section 8.</li>
+  <li><b>Human checks, saved assessments, history.</b></li>
+  <li><b>Report export.</b></li>
+  <li><b>3D view.</b> Terrain, neighbors, envelope, massing.</li>
+  <li><b>Source watch and feedback flags.</b></li>
+  <li><b>Acceptance run</b> on the real addresses from Austin and Kolb.</li>
+</ol>
+<p>Steps 1 to 6 are useful on their own and can ship before the 3D view.</p>
+
+<h2>16. Open questions</h2>
+<table>
+  <tr><th style="width:0.3in">#</th><th>Question</th><th style="width:2.2in">Why it matters</th></tr>
+  <tr><td>1</td><td>Can we show code text, or only cite it? Options: cite section and link only (free), license the ICC Ohio code and Municode content, or ask the City for permission to reproduce Title 33.</td><td>Decides whether the report quotes rules or paraphrases them.</td></tr>
+  <tr><td>2</td><td><b>Zone In Phase 2</b> has its final public hearing on December 9, 2026. It would rezone more than 70,000 parcels (about 41% of the city).</td><td>Many starter rules may change within days. Build the source watch early and plan to re-verify.</td></tr>
+  <tr><td>3</td><td>The <b>Residential Code of Ohio update</b> is in review (drafts dated September 23, 2026, with no adoption date yet). It removes the IRC electrical chapters.</td><td>Building code rules need re-verifying when it takes effect.</td></tr>
+  <tr><td>4</td><td>Who owns the rule library day to day (writing rules, verifying them, answering flags)? It is the ongoing cost of this product.</td><td>Without an owner, rules go stale and the "verified" label stops being true.</td></tr>
+  <tr><td>5</td><td>Should an assessment ever be backed by a city <b>zoning confirmation letter</b> for high-stakes lots?</td><td>It is the only city-certified answer for a parcel.</td></tr>
+  <tr><td>6</td><td>Is the photorealistic 3D backdrop wanted, given its licensing limits and cost?</td><td>It is optional. The verified 3D view works without it.</td></tr>
+  <tr><td>7</td><td>Which Columbus suburbs should come next? They share the county's parcel and footprint data, so only zoning and rules are new.</td><td>Cheapest path to a second jurisdiction and a sellable product.</td></tr>
+</table>
+
+</body>
+</html>
