@@ -25,7 +25,10 @@
 --     to `move_project`'s rules applies to restores automatically.
 --
 -- This file does not touch `move_project` or any table. It only adds a
--- function, so it can be applied before or after other move_project changes.
+-- function, so it can be applied before or after other move_project changes
+-- (notably 20261202100000_flexible_phase_scheduling.sql, which restores pick
+-- up automatically: its target-phase scheduling check applies to a restore
+-- exactly as it does to a move).
 
 create or replace function public.restore_project(
   p_project_id uuid,
@@ -75,19 +78,26 @@ begin
 
   was_archived_at := proj.archived_at;
 
-  -- Completion sweeps every non-skipped phase to 'completed', including the
-  -- ones the project never reached (a floor-plan-only job's CD and Permitting).
-  -- Those were never worked, so they go back to 'not_started' — otherwise the
-  -- phase rule, the workload and the forward-skip logic would all treat
-  -- unstarted work as done. A phase that was actually entered has
-  -- `entered_at` set and keeps its 'completed'. Dates and assignees are not
+  -- Phases the project never reached were closed off by completion: swept to
+  -- 'completed' by the original move_project, or to 'skipped' once the
+  -- flexible-scheduling change (20261202100000) is in. Either way they were
+  -- never worked, and the ones AHEAD of where the project resumes are now
+  -- upcoming work, so they go back to 'not_started'. Otherwise the phase rule,
+  -- the workload and the forward-skip logic treat them as done. A phase that
+  -- was actually entered has `entered_at` set and keeps its status; phases
+  -- before the restore point keep theirs too. Dates and assignees are not
   -- touched on any row.
   update public.project_phases
   set status = 'not_started',
       completed_at = null
   where project_id = p_project_id
-    and status = 'completed'
-    and entered_at is null;
+    and status in ('completed', 'skipped')
+    and entered_at is null
+    and (
+      p_to_column = 'active'
+      or array_position(phase_order, phase::text)
+         > array_position(phase_order, p_to_column)
+    );
 
   -- Back into the Active holding column; move_project claims the target phase
   -- below.

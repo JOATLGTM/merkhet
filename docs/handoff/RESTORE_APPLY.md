@@ -15,9 +15,11 @@ the person and dates. Those fields come prefilled from the project's existing sc
   `restore_project` checks the role again because it is granted to every authenticated user.
 - **Nothing is cleared.** Phases, dates, assignees, sign-offs, activity and the contract all
   stay ("keep it until Austin says so"). The one exception is phase *status*: completing a
-  project sweeps every phase to `completed`, including ones it never reached. A phase with no
-  `entered_at` was never worked, so restore puts it back to `not_started`.
-- **Same rules as an ordinary move.** `restore_project` un-archives into Active and then calls
+  project closes off the phases it never reached (as `completed` today, as `skipped` once
+  `20261202100000_flexible_phase_scheduling.sql` is in). Those ahead of the phase it re-enters,
+  with no `entered_at`, were never worked, so restore puts them back to `not_started`.
+- **Same rules as an ordinary move.** With the flexible-scheduling migration in, that includes
+  its check that the target phase has a person and dates; the dialog collects both. `restore_project` un-archives into Active and then calls
   `move_project` in the same transaction. Restoring into CD needs the Review sign-offs, exactly
   as moving into CD does, and a refusal rolls the whole restore back. Any later change to
   `move_project` applies to restores without touching this function.
@@ -29,7 +31,7 @@ the person and dates. Those fields come prefilled from the project's existing sc
 
 ## SQL
 
-`supabase/migrations/20261202100000_restore_project.sql`. Adds one function,
+`supabase/migrations/20261202110000_restore_project.sql`. Adds one function,
 `restore_project(p_project_id, p_to_column, p_actor_id)`. No table changes and no change to
 `move_project`, so it can be applied before or after any other migration.
 
@@ -51,7 +53,7 @@ function public.restore_project".
 
 | Concern | File |
 |---|---|
-| SQL | `supabase/migrations/20261202100000_restore_project.sql` |
+| SQL | `supabase/migrations/20261202110000_restore_project.sql` |
 | Repo | `restoreProject` in `lib/db/repo.ts` |
 | Action | `restoreProjectAction` in `app/actions/projects.ts` |
 | Dialog | `components/projects/restore-project-dialog.tsx` |
