@@ -162,6 +162,29 @@ Rules this leaves behind:
 - Three SVGs means three gradient ids — `merkhet-path-ramp-${kind}`. Duplicate ids would cross-wire the `url(#…)` strokes.
 - Layers are `-inset-6` so the float never exposes a bare strip at the clipped edge.
 
+## Flexible phase scheduling (Dec 2, 2026) — supersedes WORKFLOW-2 §3 delegation and §8 phase skipping
+
+Austin's ask, confirmed by Chris on 2026-12-02. The team had been scheduling whole projects
+with guessed dates just to get past Active, including phases some clients never pay for.
+Details and verification: `FLEXIBLE_SCHEDULING_APPLY.md`.
+
+- **Only the phase being entered must be scheduled** (a person and both dates). Every other
+  phase is optional. Enforced in `move_project` for every move into a worked phase, forward or
+  backward, from any column; Review is a gate and never needs one.
+- **The move asks instead of refusing.** Drag, ⌘K and the sheet's new **Move to** open a
+  one-phase *Schedule and move* dialog when the target has nobody or no dates.
+- **Active projects can move to any phase, forward or back.** Non-gated skips were already
+  legal (§8 left them alone); this makes it explicit.
+- **Gates do not move.** Pending → Active still needs the LOI/contract. Moving past Review or
+  Final review still needs Austin, Ryan and the chosen third.
+- **Any staff member** can make these moves. **Phase-entry mail** goes to whoever is on the
+  phase the project lands in — the dialog saves the person before the move, so they get it.
+- **Mark complete from any phase**, not only Permitting, so a job paid through DD ends at DD.
+  Completing is archiving, not advancing, so the sign-off gates do not apply. Phases never
+  reached are marked `skipped`, not `completed`.
+- `isDelegationComplete` is no longer a gate; `isPhaseScheduled` / `phaseNeedingSchedule` /
+  `blockingGate` in `lib/types.ts` mirror the database, checked by `npm run check:flexible`.
+
 ## Phase dates are entered, not derived (Sep 2, 2026) — supersedes the chain below and WORKFLOW-2 §3
 
 **Each phase has its own start and end, typed in.** The firm's phases are not back to back:
@@ -214,7 +237,8 @@ introducing a per-phase unit.
 schedule time, so CD picks up after DD, not after Review.
 
 **Delegation completeness is derived, never stored** — all five delegated phases have both an
-assignee and a duration. No `delegated_at` column. This is why a partial write fails closed:
+assignee and a duration. *(No longer a gate since Dec 2, 2026 — only the phase being entered
+must be scheduled. See "Flexible phase scheduling".)* No `delegated_at` column. This is why a partial write fails closed:
 the gate reads the rows, so it cannot disagree with them.
 
 **Re-planning only re-dates unworked phases.** Worked phases keep their dates. "Plan schedule"

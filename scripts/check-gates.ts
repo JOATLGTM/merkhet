@@ -1,5 +1,6 @@
 /**
- * Slice 5 verification against hosted Supabase.
+ * Slice 5 verification against hosted Supabase — plus, since 2026-12-02, the
+ * flexible-scheduling rule (only the phase being entered needs a person and dates).
  *
  * Creates ONE throwaway project, drives it through every gate scenario in
  * SLICE_5_APPLY.md, then deletes it (cascade) in a finally block. Touches no
@@ -15,7 +16,7 @@ import { config } from "dotenv";
 import WebSocket from "ws";
 
 import { deriveSchedule } from "../lib/dates";
-import { DESIGN_PHASES, type DesignPhase } from "../lib/types";
+import type { DesignPhase } from "../lib/types";
 
 config({ path: ".env.local" });
 config({ path: ".env" });
@@ -200,12 +201,13 @@ async function main() {
   await sb.from("projects").update({ contract_path: "verify/fake.pdf" }).eq("id", projectId);
   await allowed("Pending → Active with a contract", projectId, "active");
 
-  // === Carried-forward Slice 4 gate: Active needs delegation ================
-  console.log("\n[Slice 4 gate — carried forward]");
-  await blocked("Active → SD undelegated is blocked", projectId, "schematic_design", "Plan the schedule first");
+  // === Flexible scheduling (2026-12-02): only the phase being entered ======
+  // must have a person and dates. Later phases are optional.
+  console.log("\n[Scheduling gate — only the phase being entered]");
+  await blocked("Active → SD with nothing scheduled is blocked", projectId, "schematic_design", "Schedule Schematic design first");
 
-  // Delegate: assignee + duration on all five delegated phases, dates anchored
-  // in the PAST so the rework floor has something to correct later.
+  // Dates anchored in the PAST so the rework floor has something to correct
+  // later. Scheduled one phase at a time, the way the board now asks.
   const durations: Record<string, number> = {
     schematic_design: 10,
     design_development: 5,
@@ -214,19 +216,39 @@ async function main() {
     permitting: 15,
   };
   const oldSchedule = deriveSchedule({ anchor: "2026-05-04", durations });
-  for (const ph of DESIGN_PHASES) {
-    await sb
+  const schedule = async (ph: DesignPhase) => {
+    const { error } = await sb
       .from("project_phases")
       .update({
-        assignee_id: ph === "review" ? null : actorId,
-        duration_days: ph === "review" ? null : durations[ph],
+        assignee_id: actorId,
+        duration_days: durations[ph],
         planned_start: oldSchedule[ph]?.planned_start ?? null,
         planned_end: oldSchedule[ph]?.planned_end ?? null,
       })
       .eq("project_id", projectId)
       .eq("phase", ph);
+    if (error) throw new Error(`schedule ${ph}: ${error.message}`);
+  };
+  await schedule("schematic_design");
+  await allowed("Active → SD with ONLY SD scheduled", projectId, "schematic_design");
+  await blocked("SD → DD with DD unscheduled is blocked", projectId, "design_development", "Schedule Design development first");
+  await blocked("SD → CD reports the missing sign-offs before the missing dates", projectId, "construction_documents", "Review needs all three sign-offs");
+  await schedule("design_development");
+  // Review milestone follows DD, as Plan schedule does.
+  await sb
+    .from("project_phases")
+    .update({
+      planned_start: oldSchedule.review?.planned_start ?? null,
+      planned_end: oldSchedule.review?.planned_end ?? null,
+    })
+    .eq("project_id", projectId)
+    .eq("phase", "review");
+  await allowed("SD → back to Active", projectId, "active");
+  await allowed("Active → DD directly (no gate between)", projectId, "design_development");
+  await allowed("DD → back to SD (backward)", projectId, "schematic_design");
+  for (const ph of ["construction_documents", "final_review", "permitting"] as DesignPhase[]) {
+    await schedule(ph);
   }
-  await allowed("Active → SD once delegated", projectId, "schematic_design");
 
   // === Gate crossing =======================================================
   console.log("\n[Gate crossing — from <= gate < to]");

@@ -40,7 +40,7 @@ export const INTERNAL_COPY: Record<BoardColumn, InternalCopy> = {
     headline: "Ready to plan the schedule",
     lead: "The contract for {project} is on file, so it has moved to Active.",
     action:
-      "Active is a holding state. Use Plan schedule to assign a person and a duration to Schematic design, Design development, Construction documents, Final review and Permitting. The project cannot start Schematic design until all five are set.",
+      "Active is a holding state. Use Plan schedule to assign a person and dates to the phases you know about — the rest can stay blank. A phase only needs its person and dates when the project moves into it, and the board asks for them then.",
     cta: "Plan the schedule",
   },
   schematic_design: {

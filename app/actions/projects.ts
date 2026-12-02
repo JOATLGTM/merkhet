@@ -17,6 +17,7 @@ import {
   recordApproval,
   rejectGate,
   saveDelegation,
+  schedulePhase,
   setPhaseRecipients,
   toggleHold,
   updatePhaseAssignee,
@@ -258,6 +259,29 @@ export async function saveDelegationAction(
   return attempt(async () => {
     const user = await requireUser();
     const project = await saveDelegation(projectId, entries, anchorDate, user.id);
+    revalidateAll();
+    return project;
+  });
+}
+
+/**
+ * Flexible scheduling (2026-12-02): give the target phase a person and dates,
+ * then move the project into it — one step from the user's side, so a phase
+ * nobody planned up front can still be entered from the board. Scheduled
+ * first so the phase-entry email goes to the person just chosen.
+ *
+ * If the move itself is refused (a sign-off is missing), the schedule stays:
+ * it is what the user meant either way, and the error says what else is due.
+ */
+export async function scheduleAndMoveAction(
+  projectId: string,
+  entry: Omit<DelegationEntry, "duration_days">,
+) {
+  return attempt(async () => {
+    const user = await requireUser();
+    await schedulePhase(projectId, entry, user.id);
+    revalidateAll();
+    const project = await moveProject(projectId, entry.phase, user.id);
     revalidateAll();
     return project;
   });

@@ -180,13 +180,12 @@ export function DelegationDialog({
     });
   };
 
+  // Every row is optional (2026-12-02): plan what is known, leave the rest
+  // blank, and the board asks for a phase's person and dates when the project
+  // moves into it. Only half-typed dates are a problem.
   const problems = DELEGATED_PHASES.flatMap((phase) => {
     const row = rows[phase];
-    if (!row?.assignee_id) return [`${COLUMN_LABELS[phase]}: needs a person`];
-    if (!row.planned_start || !row.planned_end) {
-      return [`${COLUMN_LABELS[phase]}: needs start and end dates`];
-    }
-    const problem = phaseDateError(row.planned_start, row.planned_end);
+    const problem = phaseDateError(row.planned_start || null, row.planned_end || null);
     return problem ? [`${COLUMN_LABELS[phase]}: ${problem}`] : [];
   });
 
@@ -214,9 +213,9 @@ export function DelegationDialog({
           project.id,
           DELEGATED_PHASES.map((phase) => ({
             phase,
-            assignee_id: rows[phase].assignee_id,
-            planned_start: rows[phase].planned_start,
-            planned_end: rows[phase].planned_end,
+            assignee_id: rows[phase].assignee_id || null,
+            planned_start: rows[phase].planned_start || null,
+            planned_end: rows[phase].planned_end || null,
             duration_days: countDays(rows[phase].planned_start, rows[phase].planned_end),
             planned_hours: rows[phase].planned_hours
               ? Number(rows[phase].planned_hours)
@@ -254,10 +253,11 @@ export function DelegationDialog({
         <DialogHeader>
           <DialogTitle>Plan {project.name}</DialogTitle>
           <DialogDescription>
-            Assign a person and dates to each phase, and choose who else should
-            hear when it starts. Phases need not be back to back — put each one
-            where the person is free. Days count the working days in the span;
-            type a number to move the end date. Planned hours are optional.
+            Plan the phases you know about — a person and dates — and leave
+            the rest blank. A blank phase is scheduled when the project moves
+            into it. Phases need not be back to back — put each one where the
+            person is free. Days count the working days in the span; type a
+            number to move the end date. Planned hours are optional.
           </DialogDescription>
         </DialogHeader>
 
@@ -302,7 +302,9 @@ export function DelegationDialog({
               row.planned_start || null,
               row.planned_end || null,
             );
-            const missingDates = !row.planned_start || !row.planned_end;
+            // Half a span is the only date gap worth flagging — blank is fine.
+            const missingDates =
+              Boolean(row.planned_start) !== Boolean(row.planned_end);
 
             return (
               <div key={phase}>
@@ -326,12 +328,16 @@ export function DelegationDialog({
                       <SelectTrigger
                         className={cn(
                           "mt-1 h-9 rounded-none border-rule-strong text-[13px]",
-                          !row.assignee_id && "border-redline/50",
+                          // A person missing on a dated phase is the one
+                          // gap worth flagging — the move in will ask.
+                          !row.assignee_id && row.planned_start && "border-redline/50",
                         )}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
+                        {/* Optional since 2026-12-02 — a phase can be cleared. */}
+                        <SelectItem value="">Unassigned</SelectItem>
                         {users.map((u) => (
                           <SelectItem key={u.id} value={u.id}>
                             {u.name}

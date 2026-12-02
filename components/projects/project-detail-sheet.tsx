@@ -28,6 +28,7 @@ import {
   deleteProjectAction,
   getContractViewUrlAction,
   markProjectCompleteAction,
+  moveProjectAction,
   recordApprovalAction,
   rejectGateAction,
   setPhaseRecipientsAction,
@@ -38,6 +39,7 @@ import {
   uploadContractAction,
 } from "@/app/actions/projects";
 import { DelegationDialog } from "@/components/projects/delegation-dialog";
+import { SchedulePhaseDialog } from "@/components/projects/schedule-phase-dialog";
 import { PhaseDates } from "@/components/projects/phase-dates";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PhaseRecipientsPicker } from "@/components/projects/phase-recipients-picker";
@@ -69,6 +71,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatActivity } from "@/lib/activity";
 import { formatFullDate } from "@/lib/dates";
 import {
+  BOARD_COLUMNS,
   COLUMN_LABELS,
   DELEGATED_PHASES,
   CHOSEN_PARTY,
@@ -77,12 +80,17 @@ import {
   approverName,
   GATE_REJECT_TARGET,
   PARTY_LABELS,
+  blockingGate,
   boardColumnOf,
-  isDelegationComplete,
+  hasAnySchedule,
+  isDesignPhase,
   isGatePhase,
+  isPhaseScheduled,
+  phaseNeedingSchedule,
 } from "@/lib/types";
 import type {
   ApprovalParty,
+  BoardColumn,
   Consultant,
   Customer,
   DesignPhase,
@@ -185,6 +193,8 @@ export function ProjectDetailSheet({
   /** Who to record the chosen third sign-off for. Reset once it is recorded. */
   const [chosenApprover, setChosenApprover] = useState("none");
   const [delegationOpen, setDelegationOpen] = useState(false);
+  /** Move to a phase that needs its person and dates first. */
+  const [scheduling, setScheduling] = useState<DesignPhase | null>(null);
   const [newName, setNewName] = useState("");
   const [newDiscipline, setNewDiscipline] = useState("");
   const [newCompany, setNewCompany] = useState("");
@@ -199,12 +209,14 @@ export function ProjectDetailSheet({
   // Delegation is raised on entry to Active (WORKFLOW-2 §3). The board routes
   // there by opening this sheet, so raising it here covers every path in —
   // drag, ⌘K, and contract upload. Once per project, so dismissing it sticks.
+  // Since 2026-12-02 every phase in it is optional, so it is raised only
+  // when nothing at all has been planned yet.
   const raisedFor = useRef<string | null>(null);
   const projectId = project?.id ?? null;
   const needsDelegation = Boolean(
     project &&
       boardColumnOf(project) === "active" &&
-      !isDelegationComplete(project.phases),
+      !hasAnySchedule(project.phases),
   );
   useEffect(() => {
     if (!open || !projectId) {
@@ -279,9 +291,48 @@ export function ProjectDetailSheet({
     null,
   );
 
-  const delegated = isDelegationComplete(project.phases);
-
   const column = boardColumnOf(project);
+  // "Plan schedule" turns red only when the team is stuck without a plan:
+  // the phase the project sits in has nobody/no dates, or it is in Active
+  // with nothing planned at all. Blank later phases are fine (2026-12-02).
+  const planned = hasAnySchedule(project.phases);
+  const planMissing =
+    column === "active"
+      ? !planned
+      : column != null &&
+        isDesignPhase(column) &&
+        !isPhaseScheduled(project.phases, column);
+
+  /**
+   * Move to any column from the sheet — forward or back, not just the next
+   * one (2026-12-02). Same rules as a drag: the sign-off gates hold, and a
+   * phase nobody planned asks for its person and dates first.
+   */
+  const moveTo = (to: BoardColumn) => {
+    if (!project || to === column) return;
+    const unscheduled = blockingGate(project, to)
+      ? null
+      : phaseNeedingSchedule(project, to);
+    if (unscheduled) {
+      setScheduling(unscheduled);
+      return;
+    }
+    startTransition(async () => {
+      try {
+        unwrap(await moveProjectAction(project.id, to));
+        toast.success(`Moved to ${COLUMN_LABELS[to]}`);
+        router.refresh();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Could not move project.");
+      }
+    });
+  };
+  const moveItems = [
+    { label: "Move to…", value: "none" },
+    ...BOARD_COLUMNS.filter((c) => c !== column && c !== "pending").map(
+      (c) => ({ label: COLUMN_LABELS[c], value: c }),
+    ),
+  ];
   const statusLabel = column
     ? COLUMN_LABELS[column]
     : project.status === "completed"
@@ -386,7 +437,9 @@ export function ProjectDetailSheet({
               <CirclePause className="h-3.5 w-3.5 text-ink-mid" />
               {project.on_hold ? "Resume" : "Put on hold"}
             </Button>
-            {column === "permitting" && (
+            {/* Any phase, not only Permitting (2026-12-02): later phases are
+                optional, so a job paid through DD is finished from DD. */}
+            {column != null && isDesignPhase(column) && (
               <Button
                 type="button"
                 className="h-auto rounded-none bg-emerald-700 px-2.5 py-1.5 text-[13px] font-normal text-white hover:bg-emerald-800"
@@ -412,15 +465,40 @@ export function ProjectDetailSheet({
                 variant="outline"
                 className={cn(
                   "h-auto rounded-none px-2.5 py-1.5 text-[13px] font-normal",
-                  delegated
-                    ? "border-rule-strong text-ink"
-                    : "border-redline text-redline",
+                  planMissing
+                    ? "border-redline text-redline"
+                    : "border-rule-strong text-ink",
                 )}
                 onClick={() => setDelegationOpen(true)}
               >
                 <CalendarRange className="h-3.5 w-3.5" />
-                {delegated ? "Re-plan schedule" : "Plan schedule"}
+                {planned ? "Re-plan schedule" : "Plan schedule"}
               </Button>
+            )}
+            {!isPending && column != null && (
+              <Select
+                items={moveItems}
+                value="none"
+                onValueChange={(value) => {
+                  if (value && value !== "none") moveTo(value as BoardColumn);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Move to phase"
+                  className="h-auto rounded-none border-rule-strong px-2.5 py-1.5 text-[13px] font-normal text-ink"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {moveItems
+                    .filter((item) => item.value !== "none")
+                    .map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             )}
           </div>
 
@@ -430,6 +508,14 @@ export function ProjectDetailSheet({
             className="mt-4"
           />
         </SheetHeader>
+
+        <SchedulePhaseDialog
+          key={`${project.id}-schedule-${scheduling ?? "none"}`}
+          target={scheduling ? { project, phase: scheduling } : null}
+          users={users}
+          onOpenChange={(v) => !v && setScheduling(null)}
+          onMoved={() => router.refresh()}
+        />
 
         <DelegationDialog
           // Keyed so switching projects resets the form state inside.

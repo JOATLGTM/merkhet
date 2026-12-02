@@ -64,10 +64,26 @@ Intake (form)
 - **Backlog is dropped.** Project creation lands in Pending.
 - **Complete is not a column.** It is an archive state; archived projects leave the board.
 - **Project Delegation is not a column.** It is a form raised on entry to Active.
-  Completing it is what makes the manual move Active → SD legal.
+  **Since 2026-12-02 every phase in it is optional** — see *Flexible scheduling* below.
 
 Forward movement is the norm. **Two transitions move backward** (Review→DD,
 Final Review→CD). A project may enter the same phase more than once; see §6.
+
+### Flexible scheduling (2026-12-02)
+
+Austin's request, confirmed by Chris. Supersedes the "all five phases" rule in §3.
+
+- **An active project can move to any phase, forward or backward** — not only the next one.
+- **Only the phase being entered needs a person and dates.** The rest stay blank until the
+  project reaches them, or forever, if the client stops paying after DD. When the target
+  phase has nothing scheduled, the app asks for the person and dates at the moment of the
+  move (*Schedule and move*). Review is a gate and never needs scheduling.
+- **The gates hold.** Pending → Active still needs the LOI/contract. A forward move past
+  Review or Final review still needs all three sign-offs — no skipping them.
+- **Any staff member** can make these moves.
+- **Phase-entry notifications** go to the people on the phase the project lands in.
+- **A project can be marked complete from any phase**, not only Permitting. Phases it never
+  reached are recorded as skipped.
 
 **On-hold survives unchanged.** It is a flag available on any column, orthogonal to this
 sequence — not a phase, not a column. Existing behavior and seed coverage (`MK-0411`,
@@ -109,7 +125,8 @@ management.
 
 **Entry:** contract/LOI uploaded.
 **Notifies:** Ryan, Austin.
-**Exit:** manual move to SD, permitted only once delegation is complete.
+**Exit:** manual move to any phase (Review gates still apply), permitted once *that* phase has
+a person and dates. ~~Permitted only once delegation is complete~~ — superseded 2026-12-02.
 
 A holding state. The delegation form is raised here.
 
@@ -118,8 +135,9 @@ Note: the existing `phase_matches_status` check constraint forbids exactly this 
 
 ### Project Delegation
 
-A single event, not an ongoing activity. Assigns **a person and a duration** to each of
-five phases at once:
+A single event, not an ongoing activity. Assigns **a person and a duration** to the five
+phases below. **Since 2026-12-02 each row is optional**: plan what is known, and a blank phase
+is scheduled when the project moves into it.
 
 | #   | Phase        | Duration notes                                                            |
 | --- | ------------ | ------------------------------------------------------------------------- |
@@ -193,7 +211,8 @@ The client is **not** an approver at this gate.
 **Delegate:** set at delegation. In practice Austin or Ryan.
 **Duration:** set at delegation. Typically 2–4 weeks, jurisdiction-dependent.
 **Exit:** Austin or Ryan manually marks the project complete, once notified externally
-that permits are approved. No approval gate.
+that permits are approved. No approval gate. *(Since 2026-12-02 a project can be marked
+complete from any phase — a job paid only through DD finishes at DD.)*
 
 ### Complete
 
@@ -297,7 +316,9 @@ number in their own right, no longer inferred from schedule durations.
 _Still Phase 2:_ time entry, timesheets, rates, invoicing. Nothing logs hours *against* the
 plan; there is no actual-vs-planned variance. That remains deferred, not solved.
 
-**Phase skipping.** The PRD deliberately allows skipping (§4.3, "do not enforce linear
+**Phase skipping.** **Resolved (2026-12-02):** non-gated skips are legal, in both directions;
+gated skips stay forbidden. See *Flexible scheduling* in §2. Original note follows.
+The PRD deliberately allows skipping (§4.3, "do not enforce linear
 progression"), and `applyPhaseMove` implements it. Gates now forbid it on gated
 transitions. Whether non-gated skips (e.g. SD→CD on a small project) remain legal is
 Austin's call, not an implementation detail. Until answered: **enforce gates, leave

@@ -41,8 +41,10 @@ export function formatActivity(
     case "project.delegated": {
       const phases = event.payload.phases as unknown[] | undefined;
       const count = phases?.length ?? 0;
-      return `${actor} planned the schedule across ${count} phases · ${when}`;
+      return `${actor} planned the schedule across ${count} ${count === 1 ? "phase" : "phases"} · ${when}`;
     }
+    case "phase.scheduled":
+      return `${actor} scheduled ${label(event.payload.phase)} ${event.payload.planned_start} → ${event.payload.planned_end} · ${when}`;
     case "phase.dates_changed": {
       const phase = label(event.payload.phase);
       const start = event.payload.to_start;

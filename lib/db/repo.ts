@@ -798,7 +798,12 @@ export async function moveProject(
 }
 
 /**
- * Permitting → Complete (archived). Only valid from the Permitting column.
+ * Any worked phase → Complete (archived).
+ *
+ * Permitting-only until 2026-12-02. Later phases are optional now, so a job
+ * the client only paid through Design development is finished from DD. It
+ * archives; it does not advance, so the Review / Final review sign-offs —
+ * which guard moving *into* CD and Permitting — do not apply.
  */
 export async function markProjectComplete(
   id: string,
@@ -806,8 +811,9 @@ export async function markProjectComplete(
 ): Promise<ProjectWithRelations> {
   const current = await getProject(id);
   if (!current) throw new Error("Project not found");
-  if (boardColumnOf(current) !== "permitting") {
-    throw new Error("Only projects in Permitting can be marked complete.");
+  const column = boardColumnOf(current);
+  if (!column || !isDesignPhase(column)) {
+    throw new Error("Only a project in a phase can be marked complete.");
   }
 
   const supabase = await db();
@@ -1114,14 +1120,18 @@ export async function updatePhaseHours(
 
 export type DelegationEntry = {
   phase: DesignPhase;
-  assignee_id: string;
   /**
-   * Both required. Dates are the schedule; `duration_days` is derived from
+   * Optional since 2026-12-02 — a phase nobody knows about yet stays blank
+   * and is scheduled when the project moves into it. Empty clears it.
+   */
+  assignee_id: string | null;
+  /**
+   * Both or neither. Dates are the schedule; `duration_days` is derived from
    * them on save (PHASE_DATES_APPLY), so the value the client sends is
    * ignored in favour of the working-day count.
    */
-  planned_start: string;
-  planned_end: string;
+  planned_start: string | null;
+  planned_end: string | null;
   duration_days: number;
   /** Optional by design — see `SLICE_4_SCOPE.md` "Optionality". */
   planned_hours: number | null;
@@ -1193,7 +1203,13 @@ export async function setPhaseRecipients(
 }
 
 /**
- * Slice 4 — assigns a person and dates to all five delegated phases at once.
+ * Slice 4 — assigns a person and dates to the delegated phases in one go.
+ *
+ * Every row is optional since 2026-12-02 (flexible scheduling): the team
+ * plans the phases it knows about and leaves the rest blank. `move_project`
+ * only asks that the phase being *entered* has a person and dates, and the
+ * board asks for them at that moment (`schedulePhase`). A phase missing from
+ * `entries` is left as it is; one sent blank is cleared.
  *
  * Since 2026-09-02 the dates come in explicitly rather than being chained from
  * durations (PHASE_DATES_APPLY): phases are not back to back, because the
@@ -1202,8 +1218,8 @@ export async function setPhaseRecipients(
  * it. `duration_days` is written as the working-day count of each span.
  *
  * Writes are sequential — supabase-js has no client-side transaction. A
- * partial write leaves the project *incompletely* delegated, which the
- * Active → SD gate reads as "not delegated" and blocks. It fails closed.
+ * partial write leaves a phase without a person or dates, which the move
+ * into that phase reads as "not scheduled" and blocks. It fails closed.
  */
 export async function saveDelegation(
   projectId: string,
@@ -1213,12 +1229,16 @@ export async function saveDelegation(
 ): Promise<ProjectWithRelations> {
   const byPhase = new Map(entries.map((e) => [e.phase, e]));
 
-  for (const phase of DELEGATED_PHASES) {
-    const entry = byPhase.get(phase);
-    if (!entry) throw new Error(`Missing delegation for ${phase}`);
-    if (!entry.assignee_id) throw new Error(`Assign someone to ${phase}`);
-    if (!entry.planned_start || !entry.planned_end) {
-      throw new Error(`Set start and end dates for ${phase}`);
+  for (const entry of entries) {
+    const { phase } = entry;
+    if (!DELEGATED_PHASES.includes(phase)) {
+      throw new Error(`${phase} is a gate — it takes no person or dates.`);
+    }
+    entry.assignee_id = entry.assignee_id || null;
+    entry.planned_start = entry.planned_start || null;
+    entry.planned_end = entry.planned_end || null;
+    if (Boolean(entry.planned_start) !== Boolean(entry.planned_end)) {
+      throw new Error(`Set both start and end dates for ${phase}, or neither`);
     }
     const problem = phaseDateError(entry.planned_start, entry.planned_end);
     if (problem) throw new Error(`${phase}: ${problem}`);
@@ -1250,10 +1270,10 @@ export async function saveDelegation(
       patch.planned_hours = entry.planned_hours;
       patch.planned_start = entry.planned_start;
       patch.planned_end = entry.planned_end;
-      patch.duration_days = businessDaysBetween(
-        entry.planned_start,
-        entry.planned_end,
-      );
+      patch.duration_days =
+        entry.planned_start && entry.planned_end
+          ? businessDaysBetween(entry.planned_start, entry.planned_end)
+          : null;
     } else if (phase === "review") {
       // The milestone follows DD. A Review already reached keeps its date —
       // that is history, not a plan.
@@ -1296,18 +1316,106 @@ export async function saveDelegation(
     event_type: "project.delegated",
     payload: {
       anchor: anchorDate,
-      phases: entries.map((e) => ({
-        phase: e.phase,
-        assignee_id: e.assignee_id,
-        planned_start: e.planned_start,
-        planned_end: e.planned_end,
-        duration_days: businessDaysBetween(e.planned_start, e.planned_end),
-        planned_hours: e.planned_hours,
-        notify_ids: uniqueIds(e.notify_ids),
-      })),
+      // Only the phases that were actually planned — blank rows are not a
+      // decision worth recording, and the feed counts this list.
+      phases: entries
+        .filter((e) => e.assignee_id || e.planned_start)
+        .map((e) => ({
+          phase: e.phase,
+          assignee_id: e.assignee_id,
+          planned_start: e.planned_start,
+          planned_end: e.planned_end,
+          duration_days:
+            e.planned_start && e.planned_end
+              ? businessDaysBetween(e.planned_start, e.planned_end)
+              : null,
+          planned_hours: e.planned_hours,
+          notify_ids: uniqueIds(e.notify_ids),
+        })),
     },
   });
   throwOn(activityError, "Failed to log delegation");
+
+  return (await getProject(projectId))!;
+}
+
+/**
+ * Schedules ONE phase — a person and dates — at the moment a project is
+ * moved into it (flexible scheduling, 2026-12-02). The board, ⌘K and the
+ * sheet call this instead of failing when the target phase was never
+ * planned. Unlike `saveDelegation`, person and dates are required: this is
+ * exactly what `move_project` checks before it lets the project in.
+ */
+export async function schedulePhase(
+  projectId: string,
+  entry: Omit<DelegationEntry, "duration_days">,
+  actorId: string,
+): Promise<ProjectWithRelations> {
+  const { phase } = entry;
+  if (!DELEGATED_PHASES.includes(phase)) {
+    throw new Error(`${phase} is a gate — it takes no person or dates.`);
+  }
+  if (!entry.assignee_id) throw new Error("Choose who is doing this phase.");
+  if (!entry.planned_start || !entry.planned_end) {
+    throw new Error("Set a start and end date for this phase.");
+  }
+  const problem = phaseDateError(entry.planned_start, entry.planned_end);
+  if (problem) throw new Error(problem);
+  if (
+    entry.planned_hours != null &&
+    (!Number.isFinite(entry.planned_hours) || entry.planned_hours < 0)
+  ) {
+    throw new Error("Planned hours must be zero or more.");
+  }
+
+  const supabase = await db();
+  const { error } = await supabase
+    .from("project_phases")
+    .update({
+      assignee_id: entry.assignee_id,
+      planned_start: entry.planned_start,
+      planned_end: entry.planned_end,
+      duration_days: businessDaysBetween(entry.planned_start, entry.planned_end),
+      planned_hours: entry.planned_hours,
+    })
+    .eq("project_id", projectId)
+    .eq("phase", phase);
+  throwOn(error, "Failed to schedule the phase");
+
+  await writePhaseRecipients(
+    supabase,
+    projectId,
+    phase,
+    uniqueIds(entry.notify_ids).filter((id) => id !== entry.assignee_id),
+  );
+
+  if (phase === "design_development") {
+    const milestone = reviewMilestone(entry.planned_end);
+    const { error: reviewError } = await supabase
+      .from("project_phases")
+      .update({
+        planned_start: milestone?.planned_start ?? null,
+        planned_end: milestone?.planned_end ?? null,
+      })
+      .eq("project_id", projectId)
+      .eq("phase", "review")
+      .eq("status", "not_started");
+    throwOn(reviewError, "Scheduled, but the Review milestone did not follow");
+  }
+
+  const { error: activityError } = await supabase.from("activity_log").insert({
+    project_id: projectId,
+    actor_id: actorId,
+    event_type: "phase.scheduled",
+    payload: {
+      phase,
+      assignee_id: entry.assignee_id,
+      planned_start: entry.planned_start,
+      planned_end: entry.planned_end,
+      planned_hours: entry.planned_hours,
+    },
+  });
+  throwOn(activityError, "Failed to log the phase schedule");
 
   return (await getProject(projectId))!;
 }
