@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { attempt } from "@/lib/action-result";
-import { requireUser } from "@/lib/auth/session";
+import { requireAdmin, requireUser } from "@/lib/auth/session";
 import { clearOverridesPatch } from "@/lib/contact";
 import { notifyGateRejected } from "@/lib/notifications";
 import {
@@ -12,10 +12,12 @@ import {
   createProject,
   deleteProject,
   getContractViewUrl,
+  getProject,
   markProjectComplete,
   moveProject,
   recordApproval,
   rejectGate,
+  restoreProject,
   saveDelegation,
   schedulePhase,
   setPhaseRecipients,
@@ -27,7 +29,7 @@ import {
   uploadContractAndActivate,
 } from "@/lib/db/repo";
 import type { DelegationEntry } from "@/lib/db/repo";
-import { GATE_REJECT_TARGET } from "@/lib/types";
+import { DELEGATED_PHASES, GATE_REJECT_TARGET } from "@/lib/types";
 import type { ApprovalParty, GatePhase } from "@/lib/types";
 import type { BoardColumn, DesignPhase } from "@/lib/types";
 
@@ -77,6 +79,55 @@ export async function markProjectCompleteAction(projectId: string) {
     const user = await requireUser();
     const project = await markProjectComplete(projectId, user.id);
     revalidateAll();
+    return project;
+  });
+}
+
+/**
+ * Brings a completed project back onto the board — admins only.
+ *
+ * `schedule` is the person and dates for the phase it re-enters, prefilled in
+ * the dialog with whatever the project already holds. Old values are kept
+ * unless someone changes them here; only a real change is written (and
+ * logged), and it is written before the restore so the database's
+ * scheduling check and the restore email both see it.
+ */
+export async function restoreProjectAction(
+  projectId: string,
+  toColumn: "active" | DesignPhase,
+  schedule: {
+    assigneeId: string | null;
+    plannedStart: string | null;
+    plannedEnd: string | null;
+  } | null = null,
+) {
+  return attempt(async () => {
+    const user = await requireAdmin();
+
+    if (schedule && toColumn !== "active" && DELEGATED_PHASES.includes(toColumn)) {
+      const current = await getProject(projectId);
+      if (!current) throw new Error("Project not found");
+      const row = current.phases.find((p) => p.phase === toColumn);
+      if ((row?.assignee_id ?? null) !== schedule.assigneeId) {
+        await updatePhaseAssignee(projectId, toColumn, schedule.assigneeId, user.id);
+      }
+      if (
+        (row?.planned_start ?? null) !== schedule.plannedStart ||
+        (row?.planned_end ?? null) !== schedule.plannedEnd
+      ) {
+        await updatePhaseDates(
+          projectId,
+          toColumn,
+          schedule.plannedStart,
+          schedule.plannedEnd,
+          user.id,
+        );
+      }
+    }
+
+    const project = await restoreProject(projectId, toColumn, user.id);
+    revalidateAll();
+    revalidatePath("/customers/[id]", "page");
     return project;
   });
 }

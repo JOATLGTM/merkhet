@@ -835,6 +835,44 @@ export async function markProjectComplete(
 }
 
 /**
+ * Completed → back on the board, in `toColumn`. Admins only; the database
+ * checks the role too. Keeps every phase row, date, assignee, sign-off and
+ * activity entry — it is the same project, not a copy.
+ *
+ * `restore_project` un-archives into Active and then runs `move_project`, so
+ * a restore follows exactly the rules of an ordinary move (review sign-offs,
+ * scheduling) and rolls back whole when one refuses.
+ */
+export async function restoreProject(
+  id: string,
+  toColumn: "active" | DesignPhase,
+  actorId: string,
+): Promise<ProjectWithRelations> {
+  const current = await getProject(id);
+  if (!current) throw new Error("Project not found");
+  if (!current.archived_at && current.status !== "completed") {
+    throw new Error("Only a completed project can be restored.");
+  }
+
+  const supabase = await db();
+  const { error } = await supabase.rpc("restore_project", {
+    p_project_id: id,
+    p_to_column: toColumn,
+    p_actor_id: actorId,
+  });
+  throwOn(error, "Failed to restore project");
+
+  const { notifyProjectRestored } = await import("@/lib/notifications");
+  await notifyProjectRestored({
+    projectId: id,
+    column: toColumn,
+    restoredBy: await actorDisplayName(actorId),
+  });
+
+  return (await getProject(id))!;
+}
+
+/**
  * Hard delete — there is no undo, and no soft-delete column to fall back on.
  * Every child row (`project_phases`, `activity_log`, `project_approvals`,
  * `phase_transitions`, `project_consultants`) is `on delete cascade`, so the

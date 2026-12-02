@@ -208,3 +208,44 @@ export function planProjectComplete(input: {
 
   return jobs;
 }
+
+/**
+ * A completed project was restored from the archive into `column`.
+ *
+ * Internal only, and narrower than an ordinary phase entry (decided
+ * 2026-12-01): the person who now owns the phase it re-entered hears about it,
+ * nobody else. No copy list, no leadership, no client mail — the client is
+ * the one who asked for the new work, and a "your project entered CD" message
+ * months after "your project is complete" would read as a mistake.
+ *
+ * Review and the Active holding column have no delegate. Leadership carries
+ * those, as it already does for every gate, so a restore is never silent.
+ */
+export function planProjectRestored(input: {
+  project: EmailProject;
+  column: BoardColumn;
+  restoredBy: string;
+  schedule: PhaseEntryInternalInput["schedule"];
+  audiences: Audiences;
+}): EmailJob[] {
+  const { audiences, project, column, restoredBy, schedule } = input;
+  const to = audiences.delegate
+    ? recipients(audiences.delegate)
+    : recipients(...(audiences.leadership ?? []));
+
+  return [
+    {
+      template: "phase-entry-internal",
+      audience: "internal",
+      to,
+      email: renderPhaseEntryInternal({
+        project,
+        column,
+        previousColumn: null,
+        movedBy: `${restoredBy}, restored from Completed`,
+        delegate: audiences.delegate,
+        schedule,
+      }),
+    },
+  ];
+}

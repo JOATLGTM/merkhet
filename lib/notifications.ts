@@ -18,6 +18,7 @@ import {
   planGateRejected,
   planPhaseEntry,
   planProjectComplete,
+  planProjectRestored,
 } from "@/lib/email/plan";
 import { toEmailProject } from "@/lib/email/render";
 import { enqueueAndSend } from "@/lib/email/send";
@@ -186,5 +187,39 @@ export async function notifyProjectComplete(
     await enqueueAndSend(jobs, project.id);
   } catch (error) {
     report("project complete", error);
+  }
+}
+
+export type NotifyProjectRestoredInput = {
+  projectId: string;
+  /** The column the project was restored into. */
+  column: BoardColumn;
+  restoredBy: string;
+};
+
+/** Fired when an admin brings a completed project back onto the board. */
+export async function notifyProjectRestored(
+  input: NotifyProjectRestoredInput,
+): Promise<void> {
+  try {
+    const project = await getProject(input.projectId);
+    if (!project) return;
+
+    const phase = phaseOf(input.column);
+    const audiences = await resolveAudiences(project, phase);
+
+    const jobs = planProjectRestored({
+      project: toEmailProject(project, project.customer),
+      column: input.column,
+      restoredBy: input.restoredBy,
+      schedule: scheduleOf(
+        phase ? project.phases.find((p) => p.phase === phase) : null,
+      ),
+      audiences,
+    });
+
+    await enqueueAndSend(jobs, project.id);
+  } catch (error) {
+    report("project restored", error);
   }
 }
