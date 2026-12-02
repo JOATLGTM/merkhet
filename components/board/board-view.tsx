@@ -28,6 +28,7 @@ import { unwrap } from "@/lib/action-result";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
 import { ProjectCard } from "@/components/projects/project-card";
 import { ProjectDetailSheet } from "@/components/projects/project-detail-sheet";
+import { SchedulePhaseDialog } from "@/components/projects/schedule-phase-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,12 +46,15 @@ import { cn } from "@/lib/utils";
 import {
   BOARD_COLUMNS,
   COLUMN_LABELS,
+  blockingGate,
   boardColumnOf,
   isDesignPhase,
+  phaseNeedingSchedule,
   isOnBoard,
   type BoardColumn,
   type Consultant,
   type Customer,
+  type DesignPhase,
   type ProjectWithRelations,
   type User,
 } from "@/lib/types";
@@ -213,6 +217,11 @@ export function BoardView({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  /** A move waiting on its target phase's person and dates. */
+  const [scheduling, setScheduling] = useState<{
+    project: ProjectWithRelations;
+    phase: DesignPhase;
+  } | null>(null);
   const [, startTransition] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(
     projects,
@@ -297,6 +306,17 @@ export function BoardView({
     }
     const project = optimistic.find((p) => p.id === id);
     if (!project || boardColumnOf(project) === toColumn) return;
+
+    // Later phases are optional (2026-12-02). Moving into one nobody has
+    // planned asks for its person and dates first — unless a sign-off is
+    // missing, in which case the server's refusal is the useful message.
+    const unscheduled = blockingGate(project, toColumn)
+      ? null
+      : phaseNeedingSchedule(project, toColumn);
+    if (unscheduled) {
+      setScheduling({ project, phase: unscheduled });
+      return;
+    }
 
     startTransition(async () => {
       setOptimistic({ id, column: toColumn });
@@ -425,6 +445,12 @@ export function BoardView({
         consultants={consultants}
         open={Boolean(selected)}
         onClose={closeProject}
+      />
+      <SchedulePhaseDialog
+        key={scheduling ? `${scheduling.project.id}-${scheduling.phase}` : "none"}
+        target={scheduling}
+        users={users}
+        onOpenChange={(open) => !open && setScheduling(null)}
       />
       <NewProjectDialog
         open={newOpen}

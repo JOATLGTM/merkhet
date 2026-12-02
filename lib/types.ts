@@ -209,7 +209,7 @@ export const DESIGN_PHASES: DesignPhase[] = [
   "permitting",
 ];
 
-/** Phases that receive a delegate + duration at Active. Review excluded. */
+/** Phases that take a delegate and dates. Review excluded. Each is optional until the project enters it. */
 export const DELEGATED_PHASES: DesignPhase[] = [
   "schematic_design",
   "design_development",
@@ -327,6 +327,11 @@ export const COLUMN_LABELS: Record<BoardColumn, string> = {
 };
 
 /**
+ * Every delegated phase has both a person and a duration. No longer a gate
+ * (2026-12-02): only the phase being entered must be scheduled — see
+ * `isPhaseScheduled`. Kept for anything that wants to know the whole plan is
+ * filled in.
+ *
  * Delegation is complete when every delegated phase has both a person and a
  * duration. Derived rather than stored (`SLICE_4_SCOPE.md` decision 4) so it
  * cannot drift from the rows it describes.
@@ -338,6 +343,67 @@ export function isDelegationComplete(phases: ProjectPhase[]): boolean {
     const row = phases.find((p) => p.phase === phase);
     return Boolean(row?.assignee_id) && row?.duration_days != null;
   });
+}
+
+/**
+ * A worked phase is scheduled once it has a person and both dates — what
+ * `move_project` asks of the phase being entered (2026-12-02). Review is a
+ * gate with no delegate and no dates, so it always counts as scheduled.
+ */
+export function isPhaseScheduled(
+  phases: ProjectPhase[],
+  phase: DesignPhase,
+): boolean {
+  if (phase === "review") return true;
+  const row = phases.find((p) => p.phase === phase);
+  return Boolean(row?.assignee_id && row.planned_start && row.planned_end);
+}
+
+/** At least one delegated phase has been planned. */
+export function hasAnySchedule(phases: ProjectPhase[]): boolean {
+  return DELEGATED_PHASES.some((phase) => isPhaseScheduled(phases, phase));
+}
+
+/**
+ * The gate a move to `to` would cross without its sign-offs, or null.
+ * Mirrors `move_project`: only forward moves are gated, and Active counts as
+ * sitting before Schematic design.
+ */
+export function blockingGate(
+  project: ProjectWithRelations,
+  to: BoardColumn,
+): GatePhase | null {
+  if (!isDesignPhase(to)) return null;
+  const fromOrder = project.current_phase
+    ? DESIGN_PHASES.indexOf(project.current_phase)
+    : -1;
+  const toOrder = DESIGN_PHASES.indexOf(to);
+  if (toOrder <= fromOrder) return null;
+  for (const gate of GATE_PHASES as GatePhase[]) {
+    const gateOrder = DESIGN_PHASES.indexOf(gate);
+    if (
+      Math.max(fromOrder, 0) <= gateOrder &&
+      gateOrder < toOrder &&
+      !gateSatisfied(gate, project.approvals)
+    ) {
+      return gate;
+    }
+  }
+  return null;
+}
+
+/**
+ * The phase that has to be scheduled before this move can happen, or null.
+ * Used by every move path (drag, ⌘K, the sheet) to ask for a person and
+ * dates at the moment of the move instead of failing on the server.
+ */
+export function phaseNeedingSchedule(
+  project: ProjectWithRelations,
+  to: BoardColumn,
+): DesignPhase | null {
+  if (!isDesignPhase(to) || to === "review") return null;
+  if (boardColumnOf(project) === to) return null;
+  return isPhaseScheduled(project.phases, to) ? null : to;
 }
 
 export function boardColumnOf(project: Project): BoardColumn | null {

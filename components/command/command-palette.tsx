@@ -18,16 +18,37 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { BOARD_COLUMNS, COLUMN_LABELS, type Customer, type ProjectWithRelations } from "@/lib/types";
+import { SchedulePhaseDialog } from "@/components/projects/schedule-phase-dialog";
+import {
+  BOARD_COLUMNS,
+  COLUMN_LABELS,
+  blockingGate,
+  phaseNeedingSchedule,
+  type Customer,
+  type DesignPhase,
+  type ProjectWithRelations,
+  type User,
+} from "@/lib/types";
 
 type CommandPaletteProps = {
   projects: ProjectWithRelations[];
   customers: Customer[];
+  /** For the person picker when a move needs its target phase scheduled. */
+  users: User[];
 };
 
-export function CommandPalette({ projects, customers }: CommandPaletteProps) {
+export function CommandPalette({
+  projects,
+  customers,
+  users,
+}: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
   const [moveFor, setMoveFor] = useState<string | null>(null);
+  /** A move waiting on its target phase's person and dates. */
+  const [scheduling, setScheduling] = useState<{
+    project: ProjectWithRelations;
+    phase: DesignPhase;
+  } | null>(null);
   const router = useRouter();
   const [, startTransition] = useTransition();
 
@@ -44,6 +65,14 @@ export function CommandPalette({ projects, customers }: CommandPaletteProps) {
   }, []);
 
   return (
+    <>
+    <SchedulePhaseDialog
+      key={scheduling ? `${scheduling.project.id}-${scheduling.phase}` : "none"}
+      target={scheduling}
+      users={users}
+      onOpenChange={(v) => !v && setScheduling(null)}
+      onMoved={(moved) => pushBoardProject(window.location.search, moved.id)}
+    />
     <CommandDialog open={open} onOpenChange={setOpen}>
       <Command>
         <CommandInput placeholder="Search projects, customers, actions…" />
@@ -128,6 +157,19 @@ export function CommandPalette({ projects, customers }: CommandPaletteProps) {
                 <CommandItem
                   key={column}
                   onSelect={() => {
+                    // Later phases are optional (2026-12-02): a phase nobody
+                    // planned asks for its person and dates, then moves.
+                    const project = projects.find((p) => p.id === moveFor);
+                    const unscheduled =
+                      project && !blockingGate(project, column)
+                        ? phaseNeedingSchedule(project, column)
+                        : null;
+                    if (project && unscheduled) {
+                      setOpen(false);
+                      setMoveFor(null);
+                      setScheduling({ project, phase: unscheduled });
+                      return;
+                    }
                     startTransition(async () => {
                       try {
                         unwrap(await moveProjectAction(moveFor, column));
@@ -154,5 +196,6 @@ export function CommandPalette({ projects, customers }: CommandPaletteProps) {
         </CommandList>
       </Command>
     </CommandDialog>
+    </>
   );
 }

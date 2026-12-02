@@ -40,7 +40,7 @@ async function BoardLoaded() {
         customers={customers}
         consultants={consultants}
       />
-      <CommandPalette projects={projects} customers={customers} />
+      <CommandPalette projects={projects} customers={customers} users={users} />
     </>
   );
 }
